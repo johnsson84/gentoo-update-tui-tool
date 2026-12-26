@@ -1,0 +1,16 @@
+# Virtualenv
+.venv/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# App runtime data (settings and error logs are created at runtime)
+settings.json
+logs/

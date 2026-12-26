@@ -1,0 +1,103 @@
+# SPEC.md — Gentoo update TUI
+
+TUI app to update Gentoo.
+
+## Main menu (first page)
+
+```
+======================
+= 1. Check updates   =
+= 2. Update system   =
+= 3. Settings        =
+= 4. Exit            =
+======================
+```
+
+When "check updates" or "update system" is chosen the app should run the chosen commands as if done regularly in a terminal. The command output must be displayed like a normal command line (streamed, scrollable).
+
+## Commands
+
+The final emerge command is assembled at runtime from the settings menu (confirmed by developer 2026-12-26). Flag mapping:
+- Ask → `--ask` / `-a`
+- Verbose → `--verbose` / `-v`
+- Quiet → `--quiet` / `-q`
+- Update → `--update` / `-u`
+- Deep → `--deep` / `-D`
+- New use → `--newuse` / `-N`
+- Changed use → `--changed-use`
+- Oneshot → `--oneshot`
+- Exclude packages → text field, e.g. `firefox, gcc`, split on commas into separate args: `emerge ... @world --exclude firefox gcc`
+
+Actions:
+- **Check updates:** run the configured sync command (`emerge --sync` or `eix-sync`), then `emerge <assembled flags> --pretend @world`. The pretend output shows what would change — this is the point of the action.
+- **Update system:** same assembled emerge command without `--pretend`, wrapped in `time` so the length of the update can be viewed afterwards.
+
+### Sudo behavior (confirmed 2026-12-26)
+- Sync and real updates need root privileges; a pretend check does not.
+- If running as root: no sudo anywhere.
+- If running as user with the sudo setting enabled: prepend `sudo` to the sync command and to the update-system emerge, but not to the pretend check. The password prompt appears naturally when needed.
+
+### Sync method (researched 2026-12-26)
+Difference found between the two options:
+- `emerge --sync` updates the repositories (it delegates to `emaint sync --auto`, honoring repos.conf). It does NOT touch eix's cache — if you use eix, its database goes stale after a plain emerge --sync until eix-update runs.
+- `eix-sync` is a shorthand for: `emerge --sync` + backup of previous eix database + `eix-update` + `eix-diff`. So it keeps the eix cache fresh and shows what changed in the tree.
+
+Decision: offer both in settings as originally requested. If eix-sync is selected but eix is not installed, fall back to `emerge --sync` (with a note to the user). emerge --sync alone is sufficient for correct syncing; only the eix cache freshness differs.
+
+## Behavior
+
+- After "update system" or "check updates" finishes, ask whether to go back to the main menu or exit.
+- In case of error / failed emerge: write an error log to `./logs/errorlogDDMMYYYY.log` (e.g. `errorlog26122026.log`). If a log for that day already exists, append `-1`, `-2`, … before the extension (`errorlog26122026-1.log`). No retry — a failure means the user probably needs to make manual changes.
+
+## Display approach (decision 2026-12-26)
+
+Chosen: **suspend/resume**. When check updates or update system is chosen, suspend the Textual app so the command runs directly on the real terminal — prompts (`emerge -a` confirmation, sudo password), colors and progress all behave exactly like a normal command line. Output is tee'd to the error log when the command fails. After it finishes, resume the TUI and show the back-to-menu/exit question.
+
+Rationale: satisfies "displayed as if run in a normal command line" with minimal code and zero risk around interactive stdin (sudo requires a real tty). A PTY-embedded terminal widget could keep output inside the TUI frame later if desired, but it is significantly more work; revisit only if the developer wants it.
+
+## Settings menu
+
+List navigable with arrow keys; space toggles/marks the option with a checkbox on the left. Must include a "go back to main menu" entry. Plus one text field (exclude packages).
+
+Options:
+- Ask (`-a`) / Verbose (`-v`) / Quiet (`-q`) — developer uses all three every time; kept as independent checkboxes. They are not mutually exclusive: per the developer's experience (and consistent with the emerge man page), -v adds informational output before/during resolution (e.g. USE flags used per package, shown with --pretend), while -q condenses the merge/compile phase to a tidy one-line-per-package display instead of full build chatter. Both together give: rich info up front + condensed compile output.
+- Update (`--update` / `u`)
+- Deep (`--deep` / `D`)
+- New use (`--newuse` / `N`)
+- Changed use (`--changed-use`)
+- Oneshot (`--oneshot`)
+- Exclude packages — text field, comma-separated
+- Sudo — see sudo behavior above
+- Sync method — `emerge --sync` or `eix-sync`, with fallback to emerge --sync if eix is missing
+
+## Settings persistence
+
+Settings are saved in the program folder as `settings.json` (plain JSON, written/read with Python's built-in `json` module — no extra dependency). Chosen over TOML because JSON needs nothing beyond the standard library and is widely familiar. Created on first run with sensible defaults if missing.
+
+## Build order (agreed plan)
+
+1. **Skeleton** — project layout in `/home/johan/Projects/gentoo-update`, dependencies declared (`textual`), app starts and exits cleanly.
+2. **Main menu** — screen matching the ASCII mockup; navigation works; Exit quits.
+3. **Settings** — checkbox list + exclude text field per spec; persisted to `settings.json`; loaded on startup with defaults.
+4. **Command runner** — suspend/resume execution of check-updates and update-system commands assembled from settings; `time` wrapper for updates; sudo prepended only when needed (non-root + setting enabled); sync method choice with eix fallback.
+5. **Error logging** — failed runs write `./logs/errorlogDDMMYYYY.log` (`-1`, `-2` suffixes for same-day repeats).
+6. **Finish flow** — after check/update completes, ask back-to-menu or exit.
+7. **Appearance polish** — btop-like styling pass once everything works.
+
+Each step should be runnable/testable before moving to the next; communication with the developer at each stage per AGENTS.md rules.
+
+## Running (from build step 1, 2026-12-26)
+
+Dependencies live in a project-local virtualenv `.venv/` (system Python has no pip; keeps the Gentoo system environment clean). Run with:
+
+```
+.venv/bin/python -m gentoo_update
+```
+
+Recreate/install deps if needed: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+
+## Framework & appearance
+
+- **Framework: Python + Textual** (decided 2026-12-10).
+- Appearance: professional look, similar to btop.
+- If packages not installed on the system are needed, ask the developer about them first.
