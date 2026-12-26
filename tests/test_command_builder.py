@@ -66,7 +66,7 @@ class TestEmergeFlags(unittest.TestCase):
     def test_exclude_packages_never_affects_commands(self):
         # Developer decision 2026-12-26: --exclude persists but is NOT wired in.
         settings = settings_with(exclude_packages="firefox, gcc")
-        for command in check_updates_commands(settings, is_root=False, eix_available=True)[0]:
+        for command in check_updates_commands(settings, is_root=False, eix_available=True):
             self.assertNotIn("--exclude", command)
             self.assertNotIn("firefox", command)
             self.assertNotIn("gcc", command)
@@ -74,81 +74,79 @@ class TestEmergeFlags(unittest.TestCase):
 
 
 class TestSyncCommand(unittest.TestCase):
-    def test_emerge_sync_non_root_with_sudo(self):
-        tokens, note = sync_command(
+    """Round 5: the sync command is auto-detected at runtime — no setting."""
+
+    def test_eix_sync_when_detected_non_root_with_sudo(self):
+        tokens = sync_command(
             settings_with(sudo=True), is_root=False, eix_available=True
         )
-        self.assertEqual(tokens, ["sudo", "emerge", "--sync"])
-        self.assertIsNone(note)
+        self.assertEqual(tokens, ["sudo", "eix-sync"])
 
-    def test_emerge_sync_non_root_without_sudo(self):
-        tokens, note = sync_command(
-            settings_with(sudo=False), is_root=False, eix_available=True
+    def test_emerge_sync_when_not_detected(self):
+        # sudo still follows the usual rules: non-root + setting on → prepended.
+        tokens = sync_command(
+            settings_with(sudo=True), is_root=False, eix_available=False
+        )
+        self.assertEqual(tokens, ["sudo", "emerge", "--sync"])
+        tokens = sync_command(
+            settings_with(sudo=False), is_root=False, eix_available=False
         )
         self.assertEqual(tokens, ["emerge", "--sync"])
-        self.assertIsNone(note)
 
     def test_no_sudo_when_root_even_if_setting_on(self):
         for sudo in (True, False):
-            tokens, _ = sync_command(
+            tokens = sync_command(
                 settings_with(sudo=sudo), is_root=True, eix_available=True
+            )
+            self.assertEqual(tokens, ["eix-sync"])
+            tokens = sync_command(
+                settings_with(sudo=sudo), is_root=True, eix_available=False
             )
             self.assertEqual(tokens, ["emerge", "--sync"])
 
-    def test_eix_sync_when_eix_available(self):
-        tokens, note = sync_command(
-            settings_with(sync_method="eix-sync"), is_root=False, eix_available=True
-        )
-        self.assertEqual(tokens, ["sudo", "eix-sync"])
-        self.assertIsNone(note)
-
-    def test_eix_sync_falls_back_when_eix_missing(self):
-        tokens, note = sync_command(
-            settings_with(sync_method="eix-sync"), is_root=False, eix_available=False
-        )
-        self.assertEqual(tokens, ["sudo", "emerge", "--sync"])
-        self.assertIsNotNone(note)
-        self.assertIn("eix", note)
-
-    def test_unknown_sync_method_treated_as_emerge_sync(self):
-        tokens, _ = sync_command(
-            settings_with(sync_method="something-else"), is_root=True, eix_available=False
+    def test_stale_sync_method_key_is_ignored(self):
+        # Round 5: a stale settings dict still carrying the removed key must
+        # not influence command assembly — detection is via eix_available only.
+        tokens = sync_command(
+            settings_with(sync_method="eix-sync"), is_root=True, eix_available=False
         )
         self.assertEqual(tokens, ["emerge", "--sync"])
+        tokens = sync_command(
+            settings_with(sync_method="emerge --sync"), is_root=True, eix_available=True
+        )
+        self.assertEqual(tokens, ["eix-sync"])
 
 
 class TestCheckUpdatesCommands(unittest.TestCase):
     def test_default_non_root(self):
-        commands, note = check_updates_commands(
+        commands = check_updates_commands(
             settings_with(), is_root=False, eix_available=True
         )
         self.assertEqual(len(commands), 2)
         # Sync gets sudo (non-root + setting on); pretend never does.
-        self.assertEqual(commands[0], ["sudo", "emerge", "--sync"])
+        self.assertEqual(commands[0], ["sudo", "eix-sync"])
         self.assertEqual(
             commands[1],
             ["emerge", "--ask", "--verbose", "--update", "--deep", "--newuse",
              "--pretend", "@world"],
         )
-        self.assertIsNone(note)
 
     def test_default_root(self):
-        commands, _ = check_updates_commands(
+        commands = check_updates_commands(
             settings_with(), is_root=True, eix_available=True
         )
-        self.assertEqual(commands[0], ["emerge", "--sync"])
+        self.assertEqual(commands[0], ["eix-sync"])
         self.assertEqual(
             commands[1],
             ["emerge", "--ask", "--verbose", "--update", "--deep", "--newuse",
              "--pretend", "@world"],
         )
 
-    def test_eix_sync_selected_and_available(self):
-        commands, note = check_updates_commands(
-            settings_with(sync_method="eix-sync"), is_root=True, eix_available=True
+    def test_eix_not_detected_falls_back_to_emerge_sync(self):
+        commands = check_updates_commands(
+            settings_with(), is_root=True, eix_available=False
         )
-        self.assertEqual(commands[0], ["eix-sync"])
-        self.assertIsNone(note)
+        self.assertEqual(commands[0], ["emerge", "--sync"])
 
 
 class TestUpdateSystemCommand(unittest.TestCase):

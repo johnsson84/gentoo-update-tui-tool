@@ -15,7 +15,9 @@ SETTINGS_PATH = Path(__file__).resolve().parent.parent / "settings.json"
 #: existing file are ignored, missing keys fall back to these values.
 #: Defaults developer-confirmed 2026-12-26: ask/verbose/update/deep/newuse
 #: ON (the default emerge invocation matches -avuDN); quiet/changed_use/
-#: oneshot OFF; sudo ON; sync method "emerge --sync".
+#: oneshot OFF; sudo ON. The former "sync_method" key was removed in round 5
+#: (runtime auto-detection replaced it); stale files containing it are ignored
+#: and the key drops out on next save.
 DEFAULTS: dict = {
     # emerge flag checkboxes (SPEC.md flag mapping)
     "ask": True,
@@ -30,8 +32,6 @@ DEFAULTS: dict = {
     "exclude_packages": "",
     # sudo is only used when running as a non-root user (step 4)
     "sudo": True,
-    # either "emerge --sync" or "eix-sync"
-    "sync_method": "emerge --sync",
 }
 
 

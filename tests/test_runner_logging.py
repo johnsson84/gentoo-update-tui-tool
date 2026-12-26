@@ -72,7 +72,7 @@ class RunnerLoggingTest(unittest.TestCase):
             return result
 
         with patch.object(runner.subprocess, "run", fake_run):
-            runner._execute(app, commands, None, action="check updates")
+            runner._execute(app, commands, action="check updates")
         return calls
 
     def test_success_writes_no_log(self):
@@ -112,7 +112,7 @@ class RunnerLoggingTest(unittest.TestCase):
             returncode = 1
 
         with patch.object(runner.subprocess, "run", lambda *a, **k: Result()):
-            written = runner._execute(app, [["emerge", "--sync"]], None, action="check updates")
+            written = runner._execute(app, [["emerge", "--sync"]], action="check updates")
         self.assertIsNotNone(written)
         self.assertEqual(written.parent, self.logs_dir)
 
@@ -122,7 +122,7 @@ class RunnerLoggingTest(unittest.TestCase):
             returncode = 0
 
         with patch.object(runner.subprocess, "run", lambda *a, **k: OkResult()):
-            written = runner._execute(app_ok, [["emerge", "--sync"]], None, action="check updates")
+            written = runner._execute(app_ok, [["emerge", "--sync"]], action="check updates")
         self.assertIsNone(written)
 
 

@@ -47,39 +47,32 @@ def _sudo_prefix(settings: dict, is_root: bool) -> list[str]:
 
 def sync_command(
     settings: dict, *, is_root: bool, eix_available: bool
-) -> tuple[list[str], str | None]:
-    """Return (command tokens, note or None) for the configured sync method.
+) -> list[str]:
+    """Return the command tokens for the repository sync.
 
-    ``eix-sync`` selected but eix not installed → fall back to ``emerge --sync``
-    and return a note explaining it (SPEC.md). sudo is prepended per the sudo
-    rules above.
+    Round 5 (developer decision 2026-12-26): no user setting — auto-detection
+    at runtime. If the ``eix-sync`` binary is on PATH (the ``eix_available``
+    flag, detected per action by the runner), use it; otherwise fall back to
+    ``emerge --sync`` silently. sudo is prepended per the sudo rules above.
     """
     prefix = _sudo_prefix(settings, is_root)
-    if settings.get("sync_method") == "eix-sync":
-        if eix_available:
-            return [*prefix, "eix-sync"], None
-        note = (
-            "eix-sync selected but eix is not installed — "
-            "fell back to emerge --sync."
-        )
-        return [*prefix, "emerge", "--sync"], note
-    return [*prefix, "emerge", "--sync"], None
+    if eix_available:
+        return [*prefix, "eix-sync"]
+    return [*prefix, "emerge", "--sync"]
 
 
 def check_updates_commands(
     settings: dict, *, is_root: bool, eix_available: bool
-) -> tuple[list[list[str]], str | None]:
+) -> list[list[str]]:
     """Commands for the "Check updates" action, in execution order.
 
-    1. the configured sync command (sudo per the sudo rules), then
+    1. the auto-detected sync command (sudo per the sudo rules), then
     2. ``emerge <assembled flags> --pretend @world`` — never with sudo: a
        pretend check needs no root privileges (SPEC.md).
-
-    Returns (list of token-list commands, note or None from the sync step).
     """
-    sync, note = sync_command(settings, is_root=is_root, eix_available=eix_available)
+    sync = sync_command(settings, is_root=is_root, eix_available=eix_available)
     pretend = ["emerge", *build_emerge_flags(settings), "--pretend", "@world"]
-    return [sync, pretend], note
+    return [sync, pretend]
 
 
 def update_system_command(settings: dict, *, is_root: bool) -> str:

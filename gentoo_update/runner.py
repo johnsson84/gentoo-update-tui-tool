@@ -36,11 +36,13 @@ def is_root() -> bool:
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
-def _eix_available() -> bool:
-    return shutil.which("eix") is not None
+def _eix_sync_available() -> bool:
+    """Round 5: check for the ``eix-sync`` binary itself, not merely ``eix``
+    — detect what is actually run. Per action, at runtime."""
+    return shutil.which("eix-sync") is not None
 
 
-def _execute(app: App, commands: list[list[str] | str], note: str | None, action: str) -> None:
+def _execute(app: App, commands: list[list[str] | str], action: str) -> None:
     """Suspend the TUI and run each command on the real terminal, in order.
 
     Each command is either a token list (run directly, no shell) or a string
@@ -67,17 +69,15 @@ def _execute(app: App, commands: list[list[str] | str], note: str | None, action
                     exit_code=returncode,
                 )
                 break
-    if note:
-        app.notify(note, timeout=8)
     return error_log_path
 
 
 def run_check_updates(app: App) -> None:
-    """Menu item 1: configured sync command, then the pretend @world check."""
-    commands, note = check_updates_commands(
-        app.settings, is_root=is_root(), eix_available=_eix_available()
+    """Menu item 1: auto-detected sync command, then the pretend @world check."""
+    commands = check_updates_commands(
+        app.settings, is_root=is_root(), eix_available=_eix_sync_available()
     )
-    error_log_path = _execute(app, commands, note, action="check updates")
+    error_log_path = _execute(app, commands, action="check updates")
     # Step 6 finish flow: ask back-to-menu or exit. No time summary here —
     # not needed for check-updates (developer decision round 3). On failure the
     # prompt mentions the error-log path that was written (round-4 decision).
@@ -88,7 +88,7 @@ def run_update_system(app: App) -> None:
     """Menu item 2: the assembled emerge command without --pretend, in `time`."""
     command = update_system_command(app.settings, is_root=is_root())
     start = time.monotonic()
-    error_log_path = _execute(app, [command], None, action="update system")
+    error_log_path = _execute(app, [command], action="update system")
     duration = time.monotonic() - start
     # Step 6 finish flow: the elapsed time must be visible before returning to
     # the main menu (round-3 decision). The shell's own `time` output scrolled

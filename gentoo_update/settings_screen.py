@@ -15,12 +15,8 @@ from textual.widgets import Input, Label, Static
 
 from gentoo_update.settings import save_settings
 
-# The two sync methods offered by the spec; space on the sync row cycles them.
-SYNC_METHODS = ["emerge --sync", "eix-sync"]
-
 # Row definitions: (kind, settings key, label). Kinds:
 #   "bool" — checkbox toggled with space
-#   "sync" — either/or value cycled with space
 #   "text" — the exclude-packages text field (Enter focuses it)
 #   "back" — go back to the main menu (Enter activates it)
 ROWS = [
@@ -34,7 +30,6 @@ ROWS = [
     ("bool", "oneshot", "Oneshot (--oneshot)"),
     ("text", "exclude_packages", "Exclude packages"),
     ("bool", "sudo", "Sudo"),
-    ("sync", "sync_method", "Sync method"),
     ("back", None, "Go back to main menu"),
 ]
 
@@ -132,8 +127,6 @@ class SettingsScreen(Screen):
         if kind == "bool":
             mark = "[x]" if self._settings[key] else "[ ]"
             return f"{mark} {label}"
-        if kind == "sync":
-            return f"    Sync method: {self._settings['sync_method']}"
         if kind == "text":
             return f"    {label}"
         return f"    {label}"  # back
@@ -171,18 +164,10 @@ class SettingsScreen(Screen):
     # -- activation -------------------------------------------------------
 
     def action_toggle(self) -> None:
-        """Space: toggle a checkbox or cycle the sync method."""
+        """Space: toggle a checkbox."""
         kind, key, _label = ROWS[self._selected]
         if kind == "bool":
             self._settings[key] = not self._settings[key]
-            self._save_and_refresh()
-        elif kind == "sync":
-            current = self._settings.get("sync_method", SYNC_METHODS[0])
-            try:
-                index = SYNC_METHODS.index(current)
-            except ValueError:
-                index = 0
-            self._settings["sync_method"] = SYNC_METHODS[(index + 1) % len(SYNC_METHODS)]
             self._save_and_refresh()
         elif kind == "text":
             # Space on the text-field row focuses it, same as Enter.

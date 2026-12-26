@@ -42,7 +42,7 @@ Difference found between the two options:
 - `emerge --sync` updates the repositories (it delegates to `emaint sync --auto`, honoring repos.conf). It does NOT touch eix's cache — if you use eix, its database goes stale after a plain emerge --sync until eix-update runs.
 - `eix-sync` is a shorthand for: `emerge --sync` + backup of previous eix database + `eix-update` + `eix-diff`. So it keeps the eix cache fresh and shows what changed in the tree.
 
-Decision: offer both in settings as originally requested. If eix-sync is selected but eix is not installed, fall back to `emerge --sync` (with a note to the user). emerge --sync alone is sufficient for correct syncing; only the eix cache freshness differs.
+Decision (round 1): offer both in settings as originally requested. Decision (SUPERSEDED — round 5, developer 2026-12-26): remove the sync-method setting entirely; the app auto-detects at runtime instead (see "Developer decisions round 5" below).
 
 ## Behavior
 
@@ -68,7 +68,7 @@ Options:
 - Oneshot (`--oneshot`)
 - Exclude packages — text field, comma-separated
 - Sudo — see sudo behavior above
-- Sync method — `emerge --sync` or `eix-sync`, with fallback to emerge --sync if eix is missing. UI: a single row whose value space cycles between the two (developer approved 2026-12-26).
+- ~~Sync method~~ — REMOVED in round 5 (developer decision 2026-12-26): replaced by runtime auto-detection of the `eix-sync` binary. The settings row no longer exists.
 
 ## Developer decisions 2026-12-26 (round 2)
 
@@ -99,6 +99,12 @@ Options:
 - Error log content (timestamp/action/exit code/command) confirmed sufficient for now.
 - Symlink of /var/log/emerge.log into the app's logs folder: raised by developer, awaiting decision after manager recommendation (manager recommends against auto-symlinking — see below). Not implemented until confirmed.
 
+## Developer decisions 2026-12-26 (round 5)
+
+- Sync method setting REMOVED from the settings menu. The app auto-detects at runtime: if the `eix-sync` binary is on PATH, use it; otherwise fall back to `emerge --sync` silently — no note needed, since this is now expected behavior rather than an exception. Developer rationale: eix is optional on Gentoo, so its presence means deliberate installation and desire to use it; eix-sync is a strict superset of emerge --sync (same underlying sync + cache refresh + diff), so nothing is lost.
+- Detection must check for the `eix-sync` binary itself (`shutil.which("eix-sync")`), not merely `eix` — check for what is actually run. Detection happens per action, at runtime.
+- Stale `sync_method` keys in existing settings.json files are ignored gracefully and drop out on next save (no migration step).
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - Wiring `--exclude` into command assembly — the settings field persists its value only for now.
@@ -119,7 +125,7 @@ Implemented schema (build step 3, 2026-12-26), saved on every change:
   "sync_method": "emerge --sync"
 }
 ```
-Defaults (developer-confirmed 2026-12-26): ask/verbose/update/deep/newuse ON, quiet OFF, changed_use OFF, oneshot OFF — i.e. the default emerge invocation matches `-avuDN`. `sudo` on (harmless when running as root — step 4 ignores it then); sync method `emerge --sync`. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing.
+Defaults (developer-confirmed 2026-12-26): ask/verbose/update/deep/newuse ON, quiet OFF, changed_use OFF, oneshot OFF — i.e. the default emerge invocation matches `-avuDN`. `sudo` on (harmless when running as root — step 4 ignores it then). The former `sync_method` key was removed in round 5 (auto-detection replaced it); stale files containing it are handled gracefully and the key drops out on next save. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing.
 
 ## Build order (agreed plan)
 
