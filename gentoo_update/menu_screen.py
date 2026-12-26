@@ -2,6 +2,9 @@
 
 Moved out of the App class in build step 3 so its key bindings live on this
 screen only — they must not fire while another screen (e.g. Settings) is open.
+
+Build step 4: items 1-2 now run real commands via gentoo_update.runner
+(suspend/resume execution assembled from settings).
 """
 
 from textual.app import ComposeResult
@@ -10,6 +13,7 @@ from textual.containers import Center
 from textual.screen import Screen
 from textual.widgets import Static
 
+from gentoo_update import runner
 from gentoo_update.settings_screen import SettingsScreen
 
 MENU_ITEMS = ["1. Check updates", "2. Update system", "3. Settings", "4. Exit"]
@@ -81,7 +85,7 @@ class MenuScreen(Screen):
         elif item == "3. Settings":
             # Open the settings screen; going back pops it and returns here.
             self.app.push_screen(SettingsScreen(self.app.settings))
-        elif item in ("1. Check updates", "2. Update system"):
-            # Placeholder feedback until step 4 wires up command execution
-            # (developer decision 2026-12-26). Brief, unobtrusive toast.
-            self.app.notify("Not implemented yet", timeout=2)
+        elif item == "1. Check updates":
+            runner.run_check_updates(self.app)
+        elif item == "2. Update system":
+            runner.run_update_system(self.app)
