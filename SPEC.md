@@ -47,7 +47,7 @@ Decision: offer both in settings as originally requested. If eix-sync is selecte
 ## Behavior
 
 - After "update system" or "check updates" finishes, ask whether to go back to the main menu or exit.
-- In case of error / failed emerge: write an error log to `./logs/errorlogDDMMYYYY.log` (e.g. `errorlog26122026.log`). If a log for that day already exists, append `-1`, `-2`, … before the extension (`errorlog26122026-1.log`). No retry — a failure means the user probably needs to make manual changes.
+- In case of error / failed emerge: write an error log to `./logs/errorlogDDMMYYYY.log` (e.g. `errorlog26122026.log`) — pinned to `<program folder>/logs/` regardless of launch CWD per round 4. If a log for that day already exists, append `-1`, `-2`, … before the extension (`errorlog26122026-1.log`). No retry — a failure means the user probably needs to make manual changes.
 
 ## Display approach (decision 2026-12-26)
 
@@ -91,6 +91,14 @@ Options:
 - **Time summary visibility (step 6):** with suspend/resume, the shell's `time` output appears on the terminal during execution but is covered by Textual's resume redraw. So for update-system runs the app measures wall-clock time itself and shows "Finished in Xm Ys." on the finish screen. The `time` wrapper stays (spec requires it; harmless). No duration shown for check-updates.
 - **Finish flow (step 6):** after either action, a centered prompt asks "1. Main menu / 2. Exit" (arrow keys + Enter/number keys; Escape = back to main menu per round 2).
 
+## Developer decisions 2026-12-26 (round 4)
+
+- Runtime files belong inside the program folder: pin the error-log directory to `<program folder>/logs/` regardless of launch CWD (settings.json is already pinned this way). Developer: location "is not that important more than that it is saved within the programs folder".
+- Launcher requirement: developer wants a single simple executable file in the project root to launch the app ("a script or whatever — simple and tidy"). It must work from any working directory and handle a missing .venv gracefully.
+- Finish prompt should mention the error-log path when a command failed (approved). Time summary stays app-measured "Finished in Xm Ys." (current behavior confirmed).
+- Error log content (timestamp/action/exit code/command) confirmed sufficient for now.
+- Symlink of /var/log/emerge.log into the app's logs folder: raised by developer, awaiting decision after manager recommendation (manager recommends against auto-symlinking — see below). Not implemented until confirmed.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - Wiring `--exclude` into command assembly — the settings field persists its value only for now.
@@ -128,6 +136,12 @@ Each step should be runnable/testable before moving to the next; communication w
 ## Running (from build step 1, 2026-12-26)
 
 Dependencies live in a project-local virtualenv `.venv/` (system Python has no pip; keeps the Gentoo system environment clean). Run with:
+
+```
+./gentoo-update        # launcher script in the project root (round 4); works from any CWD
+```
+
+or directly:
 
 ```
 .venv/bin/python -m gentoo_update

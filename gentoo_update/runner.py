@@ -25,8 +25,10 @@ from gentoo_update.command_builder import check_updates_commands, update_system_
 from gentoo_update.error_log import write_error_log
 from gentoo_update.finish_screen import FinishScreen
 
-# SPEC.md: error logs live in ./logs/ (relative to the working directory).
-LOGS_DIR = Path("logs")
+# SPEC.md round 4: runtime files belong inside the program folder, so the
+# error-log directory is pinned to <program folder>/logs/ regardless of the
+# launch CWD — same approach as SETTINGS_PATH in settings.py.
+LOGS_DIR = Path(__file__).resolve().parent.parent / "logs"
 
 
 def is_root() -> bool:
@@ -43,8 +45,13 @@ def _execute(app: App, commands: list[list[str] | str], note: str | None, action
 
     Each command is either a token list (run directly, no shell) or a string
     (run via /bin/sh — used for the ``time``-wrapped update command). Stops at
-    the first failing command; every failure is logged to ./logs/ (step 5).
+    the first failing command; every failure is logged to LOGS_DIR (step 5).
+
+    Returns the path of the error log written on failure (None when everything
+    succeeded or logging itself failed) so callers can mention it in the finish
+    prompt (round-4 decision).
     """
+    error_log_path: Path | None = None
     with app.suspend():
         for command in commands:
             if isinstance(command, str):
@@ -52,7 +59,7 @@ def _execute(app: App, commands: list[list[str] | str], note: str | None, action
             else:
                 returncode = subprocess.run(command).returncode
             if returncode != 0:
-                write_error_log(
+                error_log_path = write_error_log(
                     LOGS_DIR,
                     when=datetime.datetime.now().astimezone(),
                     action=action,
@@ -62,6 +69,7 @@ def _execute(app: App, commands: list[list[str] | str], note: str | None, action
                 break
     if note:
         app.notify(note, timeout=8)
+    return error_log_path
 
 
 def run_check_updates(app: App) -> None:
@@ -69,20 +77,27 @@ def run_check_updates(app: App) -> None:
     commands, note = check_updates_commands(
         app.settings, is_root=is_root(), eix_available=_eix_available()
     )
-    _execute(app, commands, note, action="check updates")
+    error_log_path = _execute(app, commands, note, action="check updates")
     # Step 6 finish flow: ask back-to-menu or exit. No time summary here —
-    # not needed for check-updates (developer decision round 3).
-    app.push_screen(FinishScreen("Check updates finished."))
+    # not needed for check-updates (developer decision round 3). On failure the
+    # prompt mentions the error-log path that was written (round-4 decision).
+    app.push_screen(FinishScreen("Check updates finished.", error_log_path=error_log_path))
 
 
 def run_update_system(app: App) -> None:
     """Menu item 2: the assembled emerge command without --pretend, in `time`."""
     command = update_system_command(app.settings, is_root=is_root())
     start = time.monotonic()
-    _execute(app, [command], None, action="update system")
+    error_log_path = _execute(app, [command], None, action="update system")
     duration = time.monotonic() - start
     # Step 6 finish flow: the elapsed time must be visible before returning to
     # the main menu (round-3 decision). The shell's own `time` output scrolled
     # by during execution and is covered by the resume redraw, so the app
     # measures wall-clock time itself and shows it on the finish screen.
-    app.push_screen(FinishScreen("Update system finished.", duration_seconds=duration))
+    app.push_screen(
+        FinishScreen(
+            "Update system finished.",
+            duration_seconds=duration,
+            error_log_path=error_log_path,
+        )
+    )

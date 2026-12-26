@@ -9,6 +9,7 @@ Run from the project root with:
 """
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -38,6 +39,15 @@ class TestFinishScreenRender(unittest.TestCase):
         without = FinishScreen("Check updates finished.")
         self.assertIn("Finished in 1m 5s", with_finish._render_box())
         self.assertNotIn("Finished in", without._render_box())
+
+    def test_error_log_path_mentioned_only_on_failure(self):
+        # Round-4 decision: the finish prompt mentions the error-log path that
+        # was written when a command failed; success case stays unchanged.
+        log_path = Path("/tmp/logs/errorlog26122026.log")
+        failed = FinishScreen("Check updates finished.", error_log_path=log_path)
+        self.assertIn(str(log_path), failed._render_box())
+        succeeded = FinishScreen("Check updates finished.")
+        self.assertNotIn("Error log", succeeded._render_box())
 
 
 class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
@@ -77,6 +87,25 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(screens[0], FinishScreen)
         if len(screens) > 1:
             self.assertNotEqual(screens[-1], FinishScreen)
+
+    async def test_failed_run_finish_screen_mentions_error_log_path(self):
+        # Round-4 decision: when a command failed, the finish prompt mentions
+        # the error-log path that was written. Command execution is stubbed —
+        # nothing real is spawned.
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "logs" / "errorlog26122026.log"
+
+            def fake_execute(app, commands, note, action):  # returns a path
+                return log_path
+
+            seen: list[FinishScreen] = []
+            with patch.object(runner, "_execute", fake_execute):
+                app = GentooUpdateApp()
+                async with app.run_test() as pilot:
+                    await pilot.press("1")  # check updates (stubbed)
+                    self.assertIsInstance(app.screen, FinishScreen)
+                    seen.append(app.screen)
+            self.assertIn(str(log_path), seen[0]._render_box())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Launcher for the Gentoo update TUI (SPEC.md round 4: one simple executable,
+# works from any working directory). Keeps things minimal on purpose — it does
+# NOT auto-bootstrap the venv; if .venv is missing it prints the exact recreate
+# command and exits non-zero.
+set -eu
+
+# Resolve the project folder (where this script lives), regardless of CWD.
+PROGRAM_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+if [ ! -x "$PROGRAM_DIR/.venv/bin/python" ]; then
+    echo "Missing virtualenv at $PROGRAM_DIR/.venv — recreate it with:" >&2
+    echo "" >&2
+    echo "  python3 -m venv \"$PROGRAM_DIR/.venv\" && \"$PROGRAM_DIR/.venv/bin/pip\" install -r \"$PROGRAM_DIR/requirements.txt\"" >&2
+    echo "" >&2
+    exit 1
+fi
+
+# Run the app from the program folder so `python -m gentoo_update` resolves.
+cd "$PROGRAM_DIR"
+exec "$PROGRAM_DIR/.venv/bin/python" -m gentoo_update

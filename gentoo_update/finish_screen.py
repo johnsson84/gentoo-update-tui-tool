@@ -15,6 +15,8 @@ Navigation mirrors the main menu: arrow keys to move, Enter/number key to
 select; Escape acts as a global back key (→ main menu), per round 2.
 """
 
+from pathlib import Path
+
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Center
@@ -56,10 +58,18 @@ class FinishScreen(Screen):
         Binding("escape", "go_back_to_menu", show=False),
     ]
 
-    def __init__(self, title: str, duration_seconds: float | None = None) -> None:
+    def __init__(
+        self,
+        title: str,
+        duration_seconds: float | None = None,
+        error_log_path: Path | None = None,
+    ) -> None:
         super().__init__()
         self._title = title
         self._duration = duration_seconds
+        # Round-4 decision: when a command failed, the finish prompt mentions
+        # the error-log path that was written (None on success).
+        self._error_log_path = error_log_path
         self._selected = 0
 
     def compose(self) -> ComposeResult:
@@ -72,6 +82,8 @@ class FinishScreen(Screen):
         lines = [self._title]
         if self._duration is not None:
             lines.append(f"Finished in {format_duration(self._duration)}.")
+        if self._error_log_path is not None:
+            lines.append(f"Error log written: {self._error_log_path}")
         return lines
 
     def _render_box(self) -> str:

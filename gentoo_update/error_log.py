@@ -1,7 +1,8 @@
 """Error logging for failed commands (build step 5).
 
 Per SPEC.md: when a command fails (non-zero exit), write an error log to
-``./logs/errorlogDDMMYYYY.log``; if that day's file already exists, append
+``<program folder>/logs/errorlogDDMMYYYY.log`` (round 4: pinned to the program
+folder, regardless of launch CWD); if that day's file already exists, append
 ``-1``, ``-2``, ... before the extension. No retry — failure means manual
 intervention.
 
