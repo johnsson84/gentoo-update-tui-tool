@@ -75,7 +75,26 @@ Options:
 - Escape acts as a global back key on screens that can go back (settings → main menu).
 - Selecting an unimplemented menu item shows brief placeholder feedback ("not implemented yet").
 - `--exclude` is NOT wired into command assembly yet — the settings field persists its value, but the flag becomes active only when the developer asks for that feature later.
-- Menus must be centered in the console; the developer reports they currently appear top-left (fix pending with worker #2).
+- Menus must be centered in the console (fixed and verified 2026-12-26).
+
+## Developer decisions 2026-12-26 (round 3)
+
+- No on-screen notification for failed commands — silent stop is fine. The command output itself stops and shows what went wrong; the user examines it and acts manually (complex errors get solved the normal way in a terminal). This app is mostly used when things work as normal. Step 5's error log file is still written per spec.
+- Scrollable output requirement: repo sync and emerge output can be quite long — the developer must be able to scroll up through output lines. With suspend/resume this should be native terminal scrolling while commands run; verify the behavior and flag it if insufficient (do not build extra viewer UI unrequested).
+- Check-updates always runs sync first — confirmed by developer (that is how available updates are determined). Time command is NOT needed for check-updates.
+- `time` summary: should be visible at the end of an update-system run, before going back to the main menu (step 6 finish flow handles this).
+
+## Implementation notes: steps 5-6 (2026-12-26)
+
+- **Error log content (step 5):** minimal — timestamp, which action failed (check updates / update system), exit code, and the command (shell-quoting token lists so they can be copy-pasted into a terminal). Command *output* is deliberately NOT captured: capturing would require piping the child's stdio, which breaks interactive prompts (sudo password, emerge -a confirmations read from the tty). Whether output should also be captured (would need PTY-based execution) is an open question for the developer.
+- **Error logs location:** `./logs/` relative to the working directory (per spec wording); gitignored. Each failed run writes its own file per the naming rule (`errorlogDDMMYYYY.log`, then `-1`, `-2`, …). Writing is best-effort: a logging failure never crashes the TUI.
+- **Time summary visibility (step 6):** with suspend/resume, the shell's `time` output appears on the terminal during execution but is covered by Textual's resume redraw. So for update-system runs the app measures wall-clock time itself and shows "Finished in Xm Ys." on the finish screen. The `time` wrapper stays (spec requires it; harmless). No duration shown for check-updates.
+- **Finish flow (step 6):** after either action, a centered prompt asks "1. Main menu / 2. Exit" (arrow keys + Enter/number keys; Escape = back to main menu per round 2).
+
+## Deferred features (do NOT implement unless the developer asks)
+
+- Wiring `--exclude` into command assembly — the settings field persists its value only for now.
+- Update-time tracking: recording update durations over time, per-package timing, and estimating expected update duration before running. Developer interest noted 2026-12-26; explicitly deferred to later.
 
 ## Settings persistence
 

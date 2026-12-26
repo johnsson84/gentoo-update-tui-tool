@@ -1,8 +1,8 @@
 """Gentoo update TUI application.
 
-Build-order status: steps 1-4 are done (skeleton, main menu, settings,
-command runner). Error logging (step 5) and the finish flow (step 6) come in
-later steps.
+Build-order status: steps 1-6 are done (skeleton, main menu, settings,
+command runner, error logging, finish flow). Appearance polish (step 7) is
+still to come.
 """
 
 from textual.app import App

@@ -3,6 +3,7 @@
 ## Rules (set by the developer)
 - Don't add features the developer hasn't asked for. If you come up with something, ask before implementing it.
 - The developer wants to know what is happening so communication is key. Explain decisions and open questions clearly.
+- NEVER run `eix-sync`, `emerge`, or `sudo` at any stage of building or testing this app (developer rule, 2026-12-26). Real command execution has system side effects; the developer tests those himself in the finished app and reports back. Verify command assembly as pure logic only.
 - If the developer tells more rules, add them here.
 
 ## Project layout

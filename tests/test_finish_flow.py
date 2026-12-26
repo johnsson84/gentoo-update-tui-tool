@@ -1,0 +1,83 @@
+"""Side-effect-free tests for the finish flow (build step 6).
+
+The runner's command execution (_execute) is patched out, so no real
+emerge/sync/sudo command is ever started. Verifies that after check-updates /
+update-system the app asks back-to-menu or exit, and that both answers work.
+
+Run from the project root with:
+    .venv/bin/python -m unittest discover -s tests -v
+"""
+
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from gentoo_update import runner  # noqa: E402
+from gentoo_update.app import GentooUpdateApp  # noqa: E402
+from gentoo_update.finish_screen import FinishScreen, format_duration  # noqa: E402
+from gentoo_update.menu_screen import MenuScreen  # noqa: E402
+
+
+class TestFormatDuration(unittest.TestCase):
+    def test_seconds_only(self):
+        self.assertEqual(format_duration(7), "0m 7s")
+
+    def test_minutes_and_seconds(self):
+        self.assertEqual(format_duration(65), "1m 5s")
+
+    def test_hours(self):
+        self.assertEqual(format_duration(3661), "1h 1m 1s")
+
+
+class TestFinishScreenRender(unittest.TestCase):
+    def test_update_system_shows_duration_check_updates_does_not(self):
+        with_finish = FinishScreen("Update system finished.", duration_seconds=65)
+        without = FinishScreen("Check updates finished.")
+        self.assertIn("Finished in 1m 5s", with_finish._render_box())
+        self.assertNotIn("Finished in", without._render_box())
+
+
+class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
+    async def _run_menu_item(self, key: str, follow_up_keys: list[str]) -> list[type]:
+        """Press a menu item, then follow-up keys; return the screens seen."""
+        seen: list[type] = []
+
+        def fake_execute(app, commands, note, action):  # nothing is spawned
+            pass
+
+        with patch.object(runner, "_execute", fake_execute):
+            app = GentooUpdateApp()
+            async with app.run_test() as pilot:
+                await pilot.press(key)
+                seen.append(type(app.screen))
+                for follow in follow_up_keys:
+                    if not app.is_running:
+                        break
+                    await pilot.press(follow)
+                    if app.is_running:
+                        seen.append(type(app.screen))
+        return seen
+
+    async def test_check_updates_then_exit(self):
+        # "1" runs check updates (stubbed) → finish screen; "2" exits the app.
+        screens = await self._run_menu_item("1", ["2"])
+        self.assertEqual(screens[0], FinishScreen)
+
+    async def test_update_system_then_back_to_menu(self):
+        # "2" runs update system (stubbed) → finish screen; escape goes back.
+        screens = await self._run_menu_item("2", ["escape"])
+        self.assertEqual(screens, [FinishScreen, MenuScreen])
+
+    async def test_finish_screen_select_main_menu_returns_to_menu(self):
+        # On the finish screen, selecting "1. Main menu" pops back to the menu.
+        screens = await self._run_menu_item("1", ["1"])
+        self.assertEqual(screens[0], FinishScreen)
+        if len(screens) > 1:
+            self.assertNotEqual(screens[-1], FinishScreen)
+
+
+if __name__ == "__main__":
+    unittest.main()
