@@ -74,6 +74,19 @@ Options:
 
 Settings are saved in the program folder as `settings.json` (plain JSON, written/read with Python's built-in `json` module — no extra dependency). Chosen over TOML because JSON needs nothing beyond the standard library and is widely familiar. Created on first run with sensible defaults if missing.
 
+Implemented schema (build step 3, 2026-12-26), saved on every change:
+```json
+{
+  "ask": false, "verbose": false, "quiet": false,
+  "update": false, "deep": false, "newuse": false,
+  "changed_use": false, "oneshot": false,
+  "exclude_packages": "",
+  "sudo": true,
+  "sync_method": "emerge --sync"
+}
+```
+Defaults: all emerge flags off; `sudo` on (harmless when running as root — step 4 ignores it then); sync method `emerge --sync`. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing. Open question for the developer: confirm these defaults.
+
 ## Build order (agreed plan)
 
 1. **Skeleton** — project layout in `/home/johan/Projects/gentoo-update`, dependencies declared (`textual`), app starts and exits cleanly.
