@@ -68,7 +68,14 @@ Options:
 - Oneshot (`--oneshot`)
 - Exclude packages — text field, comma-separated
 - Sudo — see sudo behavior above
-- Sync method — `emerge --sync` or `eix-sync`, with fallback to emerge --sync if eix is missing
+- Sync method — `emerge --sync` or `eix-sync`, with fallback to emerge --sync if eix is missing. UI: a single row whose value space cycles between the two (developer approved 2026-12-26).
+
+## Developer decisions 2026-12-26 (round 2)
+
+- Escape acts as a global back key on screens that can go back (settings → main menu).
+- Selecting an unimplemented menu item shows brief placeholder feedback ("not implemented yet").
+- `--exclude` is NOT wired into command assembly yet — the settings field persists its value, but the flag becomes active only when the developer asks for that feature later.
+- Menus must be centered in the console; the developer reports they currently appear top-left (fix pending with worker #2).
 
 ## Settings persistence
 
@@ -77,15 +84,15 @@ Settings are saved in the program folder as `settings.json` (plain JSON, written
 Implemented schema (build step 3, 2026-12-26), saved on every change:
 ```json
 {
-  "ask": false, "verbose": false, "quiet": false,
-  "update": false, "deep": false, "newuse": false,
+  "ask": true, "verbose": true, "quiet": false,
+  "update": true, "deep": true, "newuse": true,
   "changed_use": false, "oneshot": false,
   "exclude_packages": "",
   "sudo": true,
   "sync_method": "emerge --sync"
 }
 ```
-Defaults: all emerge flags off; `sudo` on (harmless when running as root — step 4 ignores it then); sync method `emerge --sync`. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing. Open question for the developer: confirm these defaults.
+Defaults (developer-confirmed 2026-12-26): ask/verbose/update/deep/newuse ON, quiet OFF, changed_use OFF, oneshot OFF — i.e. the default emerge invocation matches `-avuDN`. `sudo` on (harmless when running as root — step 4 ignores it then); sync method `emerge --sync`. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing.
 
 ## Build order (agreed plan)
 

@@ -76,9 +76,21 @@ class SettingsScreen(Screen):
         Binding("down", "next", show=False),
         Binding("space", "toggle", show=False),
         Binding("enter", "activate", show=False),
+        # Escape is a global back key here (developer decision 2026-12-26).
+        # While the exclude field has focus, the widget's own escape binding
+        # wins and only blurs the field (see ExcludeInput).
+        Binding("escape", "go_back", show=False),
     ]
 
     CSS = """
+    /* Shrink-to-content so the Screen's align: center middle (app CSS)
+       can centre the whole block; a 1fr wrapper would fill the screen
+       and pin everything to the top-left. */
+    #settings-wrap {
+        width: auto;
+        height: auto;
+    }
+
     #settings-box {
         width: auto;
         height: auto;
@@ -90,8 +102,10 @@ class SettingsScreen(Screen):
         margin-top: 1;
     }
 
+    /* 100% of the shrink-to-content wrapper, so box/label/input form one
+       uniform column that the Screen centres as a whole. */
     #exclude-input {
-        width: 60;
+        width: 100%;
     }
     """
 
@@ -181,6 +195,10 @@ class SettingsScreen(Screen):
             self.query_one("#exclude-input", ExcludeInput).focus()
         elif kind == "back":
             self.app.pop_screen()
+
+    def action_go_back(self) -> None:
+        """Escape: return to the main menu from anywhere on this screen."""
+        self.app.pop_screen()
 
     def _save_and_refresh(self) -> None:
         save_settings(self._settings)

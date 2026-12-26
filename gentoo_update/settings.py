@@ -13,14 +13,17 @@ SETTINGS_PATH = Path(__file__).resolve().parent.parent / "settings.json"
 
 #: Sensible defaults; also defines the known schema. Unknown keys in an
 #: existing file are ignored, missing keys fall back to these values.
+#: Defaults developer-confirmed 2026-12-26: ask/verbose/update/deep/newuse
+#: ON (the default emerge invocation matches -avuDN); quiet/changed_use/
+#: oneshot OFF; sudo ON; sync method "emerge --sync".
 DEFAULTS: dict = {
     # emerge flag checkboxes (SPEC.md flag mapping)
-    "ask": False,
-    "verbose": False,
+    "ask": True,
+    "verbose": True,
     "quiet": False,
-    "update": False,
-    "deep": False,
-    "newuse": False,
+    "update": True,
+    "deep": True,
+    "newuse": True,
     "changed_use": False,
     "oneshot": False,
     # comma-separated package list, e.g. "firefox, gcc"

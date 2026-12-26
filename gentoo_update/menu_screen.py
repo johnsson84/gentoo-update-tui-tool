@@ -21,6 +21,14 @@ _BOX_WIDTH = 22
 class MenuScreen(Screen):
     """Main menu: arrow keys to move, Enter/number key to select."""
 
+    CSS = """
+    #menu-box {
+        width: auto;
+        height: auto;
+        padding: 0 1;
+    }
+    """
+
     BINDINGS = [
         Binding("up", "previous", show=False),
         Binding("down", "next", show=False),
@@ -73,4 +81,7 @@ class MenuScreen(Screen):
         elif item == "3. Settings":
             # Open the settings screen; going back pops it and returns here.
             self.app.push_screen(SettingsScreen(self.app.settings))
-        # Items 1-2 (check updates / update system) are no-ops until step 4.
+        elif item in ("1. Check updates", "2. Update system"):
+            # Placeholder feedback until step 4 wires up command execution
+            # (developer decision 2026-12-26). Brief, unobtrusive toast.
+            self.app.notify("Not implemented yet", timeout=2)
