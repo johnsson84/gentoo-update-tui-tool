@@ -17,6 +17,7 @@ Run from the project root with:
 """
 
 import asyncio
+import contextlib
 import json
 import sys
 import tempfile
@@ -34,6 +35,7 @@ from gentoo_update.menu_screen import MenuScreen  # noqa: E402
 from gentoo_update.news import NewsItem  # noqa: E402
 from gentoo_update.settings_screen import SettingsScreen  # noqa: E402
 from gentoo_update.build_times import DEFAULT_ETA_TEXT, format_eta_text  # noqa: E402
+from gentoo_update.finish_screen import FinishScreen  # noqa: E402
 from textual.widgets import Static  # noqa: E402
 
 
@@ -334,7 +336,8 @@ class FlatpakMenuTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_action_refresh_re_runs_the_check_async(self):
         # runner.run_flatpak_update (real one, _execute stubbed) triggers the
-        # background refresh after success: the count goes 16 → 0.
+        # background refresh after the action (round 14: after EVERY action,
+        # not just on success): the count goes 16 → 0.
         session = _FlatpakSession(present=True, counts=[16, 0])
         with patch.object(runner, "_execute", lambda app, commands, action, **kw: None):
             async with session.menu_session as (app, pilot):
@@ -400,6 +403,93 @@ class FlatpakMenuTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Current settings", preview)
             self.assertIn("Check updates :", preview)
             self.assertIn("Update system:", preview)
+
+
+class _ActionApp:
+    """Minimal stand-in App for running runner.run_flatpak_update hermetically:
+    the tests patch runner.subprocess.run and runner.LOGS_DIR, so NOTHING real
+    is ever spawned and no error log can reach the real logs/ folder."""
+
+    def __init__(self):
+        self.settings = settings_with()
+        self.refresh_calls = 0
+        self.finish_screens: list[FinishScreen] = []
+
+    @contextlib.contextmanager
+    def suspend(self):
+        yield
+
+    def refresh_flatpak_count_async(self):
+        self.refresh_calls += 1
+
+    def push_screen(self, screen):
+        self.finish_screens.append(screen)
+
+
+class FlatpakBestEffortActionTest(unittest.TestCase):
+    """Round 14 (developer-confirmed): the flatpak update ACTION is
+    best-effort — its outcome is never classified. Cancelling with 'n' exits
+    with code 1, the SAME code flatpak uses for real failures, so: no error
+    log EVER, neutral finish screen, count refresh after EVERY action."""
+
+    def _run_action(self, exit_code: int, **setting_overrides):
+        """Run the real runner.run_flatpak_update with subprocess.run patched
+        to the given exit code; return (app, logs_dir, spawned commands)."""
+        app = _ActionApp()
+        app.settings.update(setting_overrides)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        logs_dir = Path(tmp.name) / "logs"
+        calls: list = []
+
+        def fake_run(command, *args, **kwargs):
+            calls.append(command)
+
+            class Result:
+                returncode = exit_code
+
+            return Result()
+
+        with (
+            patch.object(runner, "LOGS_DIR", logs_dir),
+            patch.object(runner.subprocess, "run", fake_run),
+        ):
+            runner.run_flatpak_update(app)
+        return app, logs_dir, calls
+
+    def test_no_error_log_for_any_exit_code(self):
+        # 0 (success), 1 (the cancel code — and also real failures), 2 and 127
+        # (other non-zero codes): the action NEVER writes an error log.
+        for exit_code in (0, 1, 2, 127):
+            with self.subTest(exit_code=exit_code):
+                _app, logs_dir, calls = self._run_action(exit_code)
+                self.assertEqual(calls, [["flatpak", "update", "-u"]])
+                written = (
+                    list(logs_dir.glob("errorlog*.log"))
+                    if logs_dir.exists()
+                    else []
+                )
+                self.assertEqual(written, [])
+
+    def test_count_refresh_fires_after_every_action(self):
+        # Cancel, failure or success alike: the background count check re-runs
+        # after EVERY action, so the menu label always reflects reality.
+        for exit_code in (0, 1, 2, 127):
+            with self.subTest(exit_code=exit_code):
+                app, _logs_dir, _calls = self._run_action(exit_code)
+                self.assertEqual(app.refresh_calls, 1)
+
+    def test_finish_screen_never_mentions_an_error_log(self):
+        # The flatpak finish screen is ALWAYS the neutral 'Flatpak update
+        # finished.' — no error-log mention, whatever the exit code.
+        for exit_code in (0, 1, 2, 127):
+            with self.subTest(exit_code=exit_code):
+                app, _logs_dir, _calls = self._run_action(exit_code)
+                self.assertEqual(len(app.finish_screens), 1)
+                screen = app.finish_screens[0]
+                self.assertIsInstance(screen, FinishScreen)
+                self.assertIsNone(screen._error_log_path)
+                self.assertNotIn("Error log", screen._render_box())
 
 
 class FlatpakSettingsTest(unittest.IsolatedAsyncioTestCase):

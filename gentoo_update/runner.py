@@ -115,6 +115,7 @@ def _execute(
     *,
     capture_index: int | None = None,
     capture_path: Path | None = None,
+    log_errors: bool = True,
 ) -> Path | None:
     """Suspend the TUI and run each command on the real terminal, in order.
 
@@ -126,9 +127,14 @@ def _execute(
     of the command at that index to a file (live display AND capture) while
     preserving its exit code — used for the pretend step only.
 
+    Round 14 (developer-confirmed): ``log_errors=False`` skips error logging
+    entirely — for best-effort actions whose exit code cannot be classified
+    (the flatpak update action: cancelling with 'n' exits with the SAME code
+    flatpak uses for real failures).
+
     Returns the path of the error log written on failure (None when everything
-    succeeded or logging itself failed) so callers can mention it in the finish
-    prompt (round-4 decision).
+    succeeded, logging was disabled, or logging itself failed) so callers can
+    mention it in the finish prompt (round-4 decision).
     """
     error_log_path: Path | None = None
     with app.suspend():
@@ -145,13 +151,14 @@ def _execute(
             else:
                 returncode = subprocess.run(logged).returncode
             if returncode != 0:
-                error_log_path = write_error_log(
-                    LOGS_DIR,
-                    when=datetime.datetime.now().astimezone(),
-                    action=action,
-                    command=logged,
-                    exit_code=returncode,
-                )
+                if log_errors:
+                    error_log_path = write_error_log(
+                        LOGS_DIR,
+                        when=datetime.datetime.now().astimezone(),
+                        action=action,
+                        command=logged,
+                        exit_code=returncode,
+                    )
                 break
     return error_log_path
 
@@ -250,16 +257,20 @@ def run_flatpak_update(app: App) -> None:
     would prompt for sudo, violating the "no sudo for flatpak" rule. User
     installations need NO root, so no sudo is ever prepended here.
 
-    After a SUCCESSFUL run, the background update-count check is re-run so the
-    menu label refreshes (→ 'no updates available')."""
+    Round 14 (developer-confirmed): the action is BEST-EFFORT — its outcome
+    is never classified. Cancelling with 'n' exits with code 1, the SAME code
+    flatpak uses for real failures, so the exit code cannot distinguish a
+    deliberate cancel from a failure. Hence: no error log is EVER written for
+    this action, the finish screen is always the neutral "Flatpak update
+    finished." (no error-log mention), and the background update-count check
+    re-runs after EVERY action (cancel, failure, or success) so the menu
+    label always reflects reality."""
     command = flatpak.update_command(app.settings)
-    error_log_path = _execute(app, [command], action="flatpak update")
-    if error_log_path is None:
-        app.refresh_flatpak_count_async()
-    # Step 6 finish flow, consistent with the other actions.
-    app.push_screen(
-        FinishScreen("Flatpak update finished.", error_log_path=error_log_path)
-    )
+    _execute(app, [command], action="flatpak update", log_errors=False)
+    # The count check re-runs after EVERY action, not just on success.
+    app.refresh_flatpak_count_async()
+    # Step 6 finish flow: always the neutral message, never an error log.
+    app.push_screen(FinishScreen("Flatpak update finished.", error_log_path=None))
 
 
 def run_update_system(app: App) -> None:

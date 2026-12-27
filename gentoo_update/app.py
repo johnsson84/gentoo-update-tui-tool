@@ -100,8 +100,9 @@ class GentooUpdateApp(App):
 
     def refresh_flatpak_count_async(self) -> None:
         """Round 13: re-run the flatpak count check in the background — the
-        runner calls this after a SUCCESSFUL flatpak update action so the menu
-        label refreshes (→ 'no updates available')."""
+        runner calls this after EVERY flatpak update action (round 14, developer-
+        confirmed: cancel, failure or success alike) so the menu label always
+        reflects reality."""
         if not self.flatpak_present:
             return
         threading.Thread(target=self._check_flatpak_updates, daemon=True).start()
