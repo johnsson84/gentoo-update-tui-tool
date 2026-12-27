@@ -20,20 +20,65 @@ import shlex
 # stable and readable. Round 6: "oneshot" removed from the schema entirely —
 # a stale oneshot key in settings.json is simply not a known key any more
 # (same pattern as sync_method, round 5).
+#
+# Round 7: each entry now carries BOTH spellings — the long form used for real
+# execution and the short form used ONLY for the live preview display
+# (None when emerge has no short option, e.g. changed-use). Single source of
+# truth: the display shortening is derived from this same table, never a
+# duplicated flag list.
 FLAG_MAP = [
-    ("ask", "--ask"),
-    ("verbose", "--verbose"),
-    ("quiet", "--quiet"),
-    ("update", "--update"),
-    ("deep", "--deep"),
-    ("newuse", "--newuse"),
-    ("changed_use", "--changed-use"),
+    ("ask", "--ask", "-a"),
+    ("verbose", "--verbose", "-v"),
+    ("quiet", "--quiet", "-q"),
+    ("update", "--update", "-u"),
+    ("deep", "--deep", "-D"),
+    ("newuse", "--newuse", "-N"),
+    ("changed_use", "--changed-use", None),  # no short option in emerge
 ]
+
+# Display-only lookup: long boolean flag -> short form (round 7).
+_LONG_TO_SHORT = {long: short for _key, long, short in FLAG_MAP if short}
 
 
 def build_emerge_flags(settings: dict) -> list[str]:
-    """Map enabled boolean settings to emerge flags, in FLAG_MAP order."""
-    return [flag for key, flag in FLAG_MAP if settings.get(key)]
+    """Map enabled boolean settings to emerge flags, in FLAG_MAP order.
+
+    These are the LONG forms — the tokens actually handed to the runner.
+    The short display forms (round 7) live in shorten_flag_tokens.
+    """
+    return [flag for key, flag, _short in FLAG_MAP if settings.get(key)]
+
+
+def shorten_flag_tokens(tokens: list[str]) -> list[str]:
+    """DISPLAY-ONLY shortening of assembled emerge tokens (round 7).
+
+    Long boolean flag tokens are replaced by their short forms and consecutive
+    short forms are clustered into ONE grouped token, in FLAG_MAP order
+    (e.g. ``--ask --update --deep --newuse`` -> ``-audN``).
+    Flags without a short option (``--changed-use``) keep their long form as a
+    separate token. Every other token (``emerge``, ``sudo``, ``time``,
+    ``--pretend``, ``--exclude``, ``@world``, ``eix-sync``, ...) passes
+    through unchanged.
+
+    NEVER used for real execution — the runner keeps receiving the current
+    unambiguous long-form tokens from build_emerge_flags.
+    """
+    out: list[str] = []
+    cluster: list[str] = []
+    for token in tokens:
+        short = _LONG_TO_SHORT.get(token)
+        if short is not None:
+            # Cluster the letters under ONE leading dash: "-a" + "-v" -> "-av"
+            # (emerge accepts clustered single-letter short options).
+            cluster.append(short.lstrip("-"))
+        else:
+            if cluster:
+                out.append("-" + "".join(cluster))
+                cluster = []
+            out.append(token)
+    if cluster:
+        out.append("-" + "".join(cluster))
+    return out
 
 
 def split_exclude_atoms(settings: dict) -> list[str]:
@@ -144,15 +189,23 @@ def update_system_command(settings: dict, *, is_root: bool) -> str:
     return f"time {' '.join(shlex.quote(token) for token in tokens)}"
 
 
-def format_command(command: list[str] | str) -> str:
+def format_command(command: list[str] | str, *, short: bool = False) -> str:
     """Human-readable, shell-copyable form of an assembled command.
 
     Token lists are quoted with shlex.join (same representation the error log
     uses); shell strings (the ``time``-wrapped update command) are as-is.
     Used by the live preview lines so they show exactly what will run.
+
+    Round 7: ``short=True`` renders the DISPLAY short form — boolean flags
+    become their clustered short token (``-avuDN`` in FLAG_MAP order), via
+    shorten_flag_tokens. Display-only: real execution tokens are unaffected.
     """
-    if isinstance(command, str):
+    if isinstance(command, str) and not short:
         return command
+    if isinstance(command, str):
+        command = shlex.split(command)
+    if short:
+        command = shorten_flag_tokens(command)
     return shlex.join(command)
 
 
@@ -166,12 +219,20 @@ def build_preview_lines(
     source of truth, reflecting runtime facts (sudo only when non-root +
     setting enabled; eix detection for the sync line). The "Check updates"
     line shows the FULL truth: sync command && pretend emerge command.
+    (SPEC round 7 keeps this full-truth form as the DEFAULT — the developer's
+    mockup showed a sync-only variant; that remains an OPEN QUESTION.)
+
+    Round 7: DISPLAY-ONLY short flag forms — the emerge flag tokens are shown
+    clustered (``emerge -avuDN @world``) per the developer's request, derived
+    from the same FLAG_MAP table via shorten_flag_tokens. The sync command and
+    every non-flag token (sudo, time, --pretend, --exclude, @world) are
+    unchanged; the runner never sees these display forms.
     """
     sync, pretend = check_updates_commands(
         settings, is_root=is_root, eix_available=eix_available
     )
     update = update_system_command(settings, is_root=is_root)
     return [
-        f"Check updates : {format_command(sync)} && {format_command(pretend)}",
-        f"Update system: {update}",
+        f"Check updates : {format_command(sync)} && {format_command(pretend, short=True)}",
+        f"Update system: {format_command(update, short=True)}",
     ]

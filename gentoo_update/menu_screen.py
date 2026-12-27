@@ -35,12 +35,15 @@ class MenuScreen(Screen):
         padding: 0 1;
     }
 
-    /* Round 6 live preview: full width so long command lines wrap. */
+    /* Round 6 live preview: full width so long command lines wrap.
+       Round 7: text centered in the console (developer request) — the box
+       still spans the full width, the TEXT is centered per line. */
     #preview-box {
         width: 1fr;
         height: auto;
         margin-top: 1;
         padding: 0 1;
+        text-align: center;
     }
     """
 
@@ -60,7 +63,13 @@ class MenuScreen(Screen):
 
     def compose(self) -> ComposeResult:
         with Center():
-            yield Static(self._render_menu(), id="menu-box")
+            # Round 7: the menu box gets its OWN Center wrapper. With two
+            # children in one container Textual aligns them as a block, which
+            # left the menu box hard against the left edge once the full-width
+            # preview sibling was added in round 6. A single-child Center
+            # centers its child reliably (verified headlessly in the tests).
+            with Center():
+                yield Static(self._render_menu(), id="menu-box")
             yield Static(self._render_preview(), id="preview-box")
 
     def on_mount(self) -> None:

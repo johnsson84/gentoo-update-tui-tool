@@ -122,6 +122,18 @@ Options:
 - **Live preview lines:** `command_builder.build_preview_lines()` calls the real `check_updates_commands`/`update_system_command` and formats via `shlex.join` — single source of truth. Shown below the menu box (refreshed on screen resume, so settings changes are reflected on the way back) and below the settings block (refreshed on every toggle/keystroke). Runtime facts: `runner.is_root()`, `runner.eix_sync_available()` (made public for this).
 - **Oneshot:** removed from FLAG_MAP, DEFAULTS and the settings row; stale keys ignored (tested, same pattern as sync_method).
 
+## Developer decisions 2026-12-27 (round 7)
+
+- Live preview lines must use SHORT flag forms in the display (e.g. `emerge -avuDN @world`, not `emerge --ask --update --deep --newuse @world`) — developer: without the short version "the command gets really long and does not fit the screen". The short form clusters the boolean flags into one grouped token (`-avuDN`) in FLAG_MAP order.
+- The two preview lines must be CENTERED in the console below their menus, extending from the center like the menu box does (not full-width top-left).
+- OPEN QUESTION (defaulted, confirm with developer): the check-updates preview line currently shows the FULL truth (sync && pretend emerge, short form). The developer's mockup showed only `Check updates : eix-sync` — if he prefers the sync-only form, it is a one-line change.
+
+## Implementation notes: round 7 (2026-12-27)
+
+- **Short flag forms (display-only):** `FLAG_MAP` now carries both spellings per flag — `(key, long, short)`, with `None` short for `--changed-use` (emerge has no short option for it). `command_builder.shorten_flag_tokens()` maps long→short and clusters consecutive short forms into ONE grouped token under a single leading dash, in FLAG_MAP order (`-avuDN`; `-avquDN` with quiet). `format_command(..., short=True)` applies it; `build_preview_lines` uses it for the emerge parts only. The runner still receives the untouched long-form tokens from `build_emerge_flags`/`check_updates_commands`/`update_system_command` — no execution behavior changed. Non-flag tokens (`sudo`, `time`, `--pretend`, `--exclude '…'`, `@world`, the sync command) pass through unchanged, so the sync part of the check-updates line stays the full truth (`eix-sync` or `emerge --sync`) — the mockup's sync-only variant remains the OPEN QUESTION above.
+- **Centering:** the preview boxes keep their geometry (full-width on the menu screen, column-width on the settings screen) and gained `text-align: center`, so each preview line is centered in the console. This also FIXED a round-6 regression: with two children in one `Center`, Textual aligns them as a block, which left the menu box hard against the left edge once the full-width preview sibling was added — the menu box now has its own nested `Center` wrapper and is centered again (verified headlessly via widget regions and SVG-screenshot text positions in `tests/test_preview_ui.py`).
+- Tests: 83 (was 72) — short-form clustering/ordering/changed-use/pass-through, execution-tokens-unchanged, updated preview expectations, and centering geometry checks.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).

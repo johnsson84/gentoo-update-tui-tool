@@ -18,6 +18,8 @@ from gentoo_update.command_builder import (  # noqa: E402
     build_preview_lines,
     build_exclude_tokens,
     check_updates_commands,
+    format_command,
+    shorten_flag_tokens,
     split_exclude_atoms,
     sync_command,
     update_system_command,
@@ -248,8 +250,77 @@ class TestUpdateSystemCommand(unittest.TestCase):
         self.assertNotIn("--pretend", update_system_command(settings_with(), is_root=False))
 
 
+class TestShortFlagDisplay(unittest.TestCase):
+    """Round 7: DISPLAY-ONLY short flag forms in the preview lines.
+
+    The boolean flags cluster into one grouped short token in FLAG_MAP order;
+    changed-use has no short option and keeps its long form. Real execution
+    tokens (build_emerge_flags and friends) must NOT change.
+    """
+
+    def test_defaults_cluster_to_avudn(self):
+        self.assertEqual(
+            shorten_flag_tokens(["emerge", "--ask", "--verbose", "--update",
+                                "--deep", "--newuse", "--pretend", "@world"]),
+            ["emerge", "-avuDN", "--pretend", "@world"],
+        )
+
+    def test_all_flags_on_follows_flag_map_order(self):
+        # FLAG_MAP order: ask, verbose, quiet, update, deep, newuse.
+        self.assertEqual(
+            shorten_flag_tokens(["--ask", "--verbose", "--quiet", "--update",
+                                "--deep", "--newuse"]),
+            ["-avquDN"],
+        )
+
+    def test_changed_use_keeps_its_long_form(self):
+        # No short option exists for --changed-use in emerge (SPEC/FLAG_MAP).
+        self.assertEqual(
+            shorten_flag_tokens(["emerge", "--ask", "--changed-use", "@world"]),
+            ["emerge", "-a", "--changed-use", "@world"],
+        )
+
+    def test_no_flags_no_cluster_token(self):
+        self.assertEqual(
+            shorten_flag_tokens(["emerge", "--pretend", "@world"]),
+            ["emerge", "--pretend", "@world"],
+        )
+
+    def test_non_flag_tokens_pass_through_unchanged(self):
+        tokens = ["time", "sudo", "emerge", "--sync", "--pretend",
+                  "@world", "--exclude", "firefox gcc", "eix-sync"]
+        self.assertEqual(shorten_flag_tokens(tokens), tokens)
+
+    def test_format_command_short_for_token_list_and_shell_string(self):
+        tokens = ["emerge", "--ask", "--update", "@world"]
+        self.assertEqual(format_command(tokens), "emerge --ask --update @world")
+        self.assertEqual(format_command(tokens, short=True), "emerge -au @world")
+        shell = "time sudo emerge --ask --update --deep --newuse @world"
+        self.assertEqual(format_command(shell), shell)
+        self.assertEqual(
+            format_command(shell, short=True),
+            "time sudo emerge -auDN @world",
+        )
+
+    def test_execution_tokens_stay_long_form(self):
+        # The shortening is display-only: the real builders keep producing the
+        # current unambiguous long-form tokens.
+        settings = settings_with(quiet=True, changed_use=True)
+        self.assertEqual(
+            build_emerge_flags(settings),
+            ["--ask", "--verbose", "--quiet", "--update",
+             "--deep", "--newuse", "--changed-use"],
+        )
+        commands = check_updates_commands(settings, is_root=True, eix_available=True)
+        self.assertEqual(
+            commands[1],
+            ["emerge", "--ask", "--verbose", "--quiet", "--update",
+             "--deep", "--newuse", "--changed-use", "--pretend", "@world"],
+        )
+
+
 class TestPreviewLines(unittest.TestCase):
-    """Round 6: live preview lines — single source of truth (the real builders)."""
+    """Round 6/7: live preview lines — single source of truth, short display."""
 
     def test_preview_reflects_runtime_facts(self):
         settings = settings_with()
@@ -258,15 +329,15 @@ class TestPreviewLines(unittest.TestCase):
         self.assertTrue(lines[0].startswith("Check updates : "))
         self.assertTrue(lines[1].startswith("Update system: "))
         # Root + eix detected: no sudo anywhere; full truth for check-updates
-        # is the sync command AND the pretend emerge command.
+        # is the sync command AND the pretend emerge command. Round 7: the
+        # emerge flags display in clustered SHORT form.
         self.assertEqual(
             lines[0],
-            "Check updates : eix-sync && emerge --ask --verbose --update "
-            "--deep --newuse --pretend @world",
+            "Check updates : eix-sync && emerge -avuDN --pretend @world",
         )
         self.assertEqual(
             lines[1],
-            "Update system: time emerge --ask --verbose --update --deep --newuse @world",
+            "Update system: time emerge -avuDN @world",
         )
 
     def test_preview_shows_sudo_only_when_non_root_and_enabled(self):
@@ -280,9 +351,17 @@ class TestPreviewLines(unittest.TestCase):
     def test_preview_shows_exclude_exactly_as_executed(self):
         settings = settings_with(exclude_packages="firefox, gcc")
         lines = build_preview_lines(settings, is_root=True, eix_available=False)
-        # The joined --exclude argument survives shlex quoting as one word.
-        self.assertIn("--exclude 'firefox gcc'", lines[0])
-        self.assertIn("--exclude 'firefox gcc'", lines[1])
+        # The joined --exclude argument survives shlex quoting as one word;
+        # --exclude itself keeps its long form (not a clustered boolean).
+        self.assertIn("emerge -avuDN --pretend @world --exclude 'firefox gcc'", lines[0])
+        self.assertIn("time emerge -avuDN @world --exclude 'firefox gcc'", lines[1])
+
+    def test_preview_changed_use_display(self):
+        # changed-use has no short option: it stays long, as its own token.
+        settings = settings_with(changed_use=True)
+        lines = build_preview_lines(settings, is_root=True, eix_available=True)
+        self.assertIn("emerge -avuDN --changed-use --pretend @world", lines[0])
+        self.assertIn("time emerge -avuDN --changed-use @world", lines[1])
 
 
 if __name__ == "__main__":

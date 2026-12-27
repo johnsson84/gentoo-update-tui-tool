@@ -104,11 +104,16 @@ class SettingsScreen(Screen):
         width: 100%;
     }
 
-    /* Round 6 live preview: full width so long command lines wrap. */
+    /* Round 6 live preview: full width so long command lines wrap.
+       Round 7: text centered in the console (developer request) — the box
+       spans the shrink-to-content column, the TEXT is centered per line,
+       so the preview sits centered under the settings box like the menu
+       screen's preview. */
     #preview-box {
         width: 100%;
         height: auto;
         margin-top: 1;
+        text-align: center;
     }
     """
 
