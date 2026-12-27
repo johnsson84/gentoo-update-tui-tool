@@ -1,0 +1,104 @@
+# gentoo-update
+
+A small terminal UI (TUI) for keeping a Gentoo system up to date. Built with Python and [Textual](https://textual.textualize.io/).
+
+The idea is simple: updating Gentoo means running `emerge`, and `emerge` is perfectly usable from a terminal — but a tidy menu removes the day-to-day friction of typing the right flags, remembering sudo, and wondering how long the update will take. The app assembles the emerge command for you from your settings, shows you exactly what it is going to run before it runs it, tracks how long packages take to build on YOUR machine, and estimates the next update from that history.
+
+## What it looks like
+
+```
+======================
+= 1. Check updates   =
+= 2. Update system   =
+= 3. Settings        =
+= 4. Exit            =
+======================
+
+Next update ETA: 1 hour 45 min (+3 not recorded packages)
+Current settings
+---------------
+Check updates : sudo eix-sync && emerge -avuDN --pretend @world
+Update system: sudo emerge -avuDN @world
+```
+
+The two lines at the bottom always show the real commands the app would run, built from your current settings. No surprises.
+
+## Features
+
+- **Check updates** — syncs the repository tree, then runs `emerge --pretend` so you see exactly what would change. Afterwards you get a summary of what can be updated and an ETA for the real update.
+- **Update system** — runs the real update, wrapped in `time`, and tells you how long it took when it finishes.
+- **Settings-driven commands** — every emerge flag is a checkbox; the app assembles the command from them. Short forms are used in the display (`-avuDN`), unambiguous long forms are what actually run.
+- **Exclude packages** — a comma-separated field; whatever you put there is passed to emerge as `--exclude`.
+- **Build-time tracking** — after every successful update, the app records how long each package took to merge (via `qlop`) and keeps the last 5 measurements per package in `build_times.json`. The ETA is the sum of per-package averages, so one weird measurement can't ruin your estimate.
+- **Smart sudo** — running as root? No sudo anywhere. Running as a user with the sudo option on? `sudo` is prepended exactly where it's needed (sync and real updates, never the pretend check).
+- **eix-aware** — if `eix-sync` is installed, it's used for the sync step (it keeps your eix cache fresh too); otherwise the app falls back to `emerge --sync` silently.
+- **Honest failure handling** — if a command fails, the output stops right there so you can see what went wrong and fix it the normal way. There is no automatic retry, by design: a failed emerge usually means you need to make a decision. Failed runs are written to `logs/errorlogDDMMYYYY.log`.
+
+## Requirements
+
+- Gentoo with Portage (that's the point 🙂)
+- Python 3.10+
+- `qlop` for build-time tracking — it ships with `app-portage/portage-utils`, which is an indirect @system dependency, so you almost certainly already have it
+- Optional: `eix` / `eix-sync` (auto-detected, not required)
+- root, or a user with sudo for the sync and update steps
+
+## Installation
+
+```sh
+git clone https://github.com/johnsson84/gentoo-update-tui-tool.git
+cd gentoo-update-tui-tool
+git checkout dev            # dev is the working branch; master holds releases
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+./gentoo-update
+```
+
+That's it. The launcher script works from any directory. If the virtualenv ever goes missing, the launcher prints the exact command to recreate it.
+
+## Using it
+
+Navigate with the arrow keys or the number keys (1–4). In the settings screen, space toggles a checkbox, Enter activates a row, Escape goes back.
+
+When you pick **Check updates** or **Update system**, the app suspends itself and the command runs directly on your terminal — so emerge's own prompts, colors and progress behave exactly like a normal command line, and you can scroll back through the output. When it's done, the app offers to return to the menu or exit.
+
+### Settings explained
+
+| Setting | What it does |
+|---|---|
+| Ask (`-a`) | asks for confirmation before merging |
+| Verbose (`-v`) | more information while resolving (e.g. USE flags per package) |
+| Quiet (`-q`) | condenses the merge phase to one tidy line per package |
+| Update (`-u`) | updates already-installed packages to newer versions |
+| Deep (`-D`) | considers dependencies when deciding what to update |
+| New use (`-N`) | reinstalls packages whose USE flags changed |
+| Changed use (`--changed-use`) | reinstalls packages when their USE flags changed (newer portage spelling) |
+| Sudo | prepend `sudo` where privileges are needed (ignored when running as root) |
+| Exclude packages | comma-separated list passed to emerge as `--exclude` |
+| Record build times (qlop) | one-off: imports your existing emerge.log history into `build_times.json` — handy when starting fresh on a machine that already has history |
+
+Verbose and Quiet are not opposites: with both enabled you get rich information before the compile phase and a condensed view during it. That combination is a deliberate default-friendly choice.
+
+## A note on the ETA
+
+The ETA sums the average of the last five recorded build times for each package that an update would touch. It estimates compile/install time only — repository sync and dependency resolution add a bit on top, so expect the real run to be slightly longer. Packages with no recorded times yet are counted and shown (`+N not recorded packages`); after one successful update they start filling in automatically.
+
+## Files the app keeps
+
+| File | What it is |
+|---|---|
+| `settings.json` | your settings, saved on every change |
+| `build_times.json` | last 5 merge times per package (`category/package` keys) |
+| `logs/errorlog*.log` | one file per failed run: timestamp, action, exit code, and the exact command (copy-pasteable) |
+
+All of them live in the program folder and are safe to delete — the app recreates them with sensible defaults.
+
+## For the curious / developers
+
+- `SPEC.md` — the full functional specification, including every design decision and why it was made. It reads like a development diary; it is the source of truth for behavior.
+- `AGENTS.md` — the working rules agreed with the AI agents that help maintain this project.
+- Branches: `dev` is where development happens; `master` holds released versions (tagged, e.g. `v1.0`).
+- Tests: `.venv/bin/python -m unittest discover -s tests` — the suite never runs emerge, eix-sync or sudo; command assembly is verified as pure logic.
+
+## Version
+
+**v1.0** — 2026-12-27
