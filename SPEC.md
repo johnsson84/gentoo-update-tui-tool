@@ -291,6 +291,10 @@ Options:
 - **Live swap on resize:** an `on_resize(event: Resize)` handler on `MenuScreen` updates the title Static's content whenever the screen resizes — narrow → line, wide → art, both directions (Textual 8.2.8 delivers `Resize` to the screen). As insurance against resizing while another screen is open, `on_screen_resume` also refreshes the title.
 - **Tests:** tests/test_menu_title.py — `_app_session` takes a `width` parameter (default 120, existing tests unchanged). NEW: (a) narrow console (80 cols) shows the fallback line and NOT the art; (b) wide console (120 cols) shows the art and NOT the line; (c) `pilot.resize_terminal` swaps both ways live (120→80→120) plus the exact boundary (96 = art, 95 = line). Tests: 202 (was 199).
 
+## Fix note 2026-12-28 (post-round 17) — art slash fix synced
+
+- The developer fixed the missing `/` on the `l` in "Tool" himself on GitHub (commit `7906dde`; L3 of TITLE_ART now 94 chars). The byte-exact inlined copy in `tests/test_menu_title.py` was stale and synced to match; full suite green (202 OK).
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).
