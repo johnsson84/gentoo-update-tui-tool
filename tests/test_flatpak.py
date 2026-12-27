@@ -419,9 +419,11 @@ class FlatpakSettingsTest(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("3")  # settings screen
                     await pilot.pause()
                     self.assertIsInstance(app.screen, SettingsScreen)
-                    # The Auto-confirm (-y) row is the LAST selectable row:
-                    # 11 downs from the first selectable row (ask).
-                    for _ in range(11):
+                    # The Auto-confirm (-y) row sits directly after the
+                    # '- Emerge options -' section (round 14 order: the
+                    # Flatpak section comes before '- Other -'): 9 downs
+                    # from the first selectable row (ask).
+                    for _ in range(9):
                         await pilot.press("down")
                     await pilot.pause()
                     await pilot.press("space")

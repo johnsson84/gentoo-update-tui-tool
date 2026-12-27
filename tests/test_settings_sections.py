@@ -1,5 +1,5 @@
-"""Headless UI tests for the settings restructure (round 10) and the
-round-11 field-row fix.
+"""Headless UI tests for the settings restructure (round 10), the
+round-11 field-row fix, and the round-14 section order + field alignment.
 
 Verifies the developer's requirements: one box with non-selectable section
 header rows ("- Emerge options -", "- Other -"), navigation skipping the
@@ -134,19 +134,22 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_navigation_order_skips_headers(self):
         # Selectable order: ask, verbose, quiet, update, deep, newuse,
-        # changed_use, sudo, exclude(text), record(action), back,
-        # auto_confirm(bool) — round 13 added the Flatpak section.
+        # changed_use, sudo, exclude(text), auto_confirm(bool), record(action),
+        # back — round 14 moved the Flatpak section before '- Other -' (the
+        # standing rule: '- Other -' is ALWAYS last).
         # From the initial ask row: 1 downs → verbose, 7 downs → changed_use,
-        # 8 downs → exclude row (space focuses the field), 9 downs → record
-        # row, 10 downs → back row, 12 downs → wraps to ask.
+        # 8 downs → exclude row (space focuses the field), 9 downs →
+        # auto_confirm row, 10 downs → record row, 11 downs → back row,
+        # 12 downs → wraps to ask.
         async with self._session(["down"] * 12 + ["space"]) as (app, pilot):
             # 12 downs wrapped back to ask; space toggled it (default True).
             self.assertFalse(app.settings["ask"])
 
     async def test_space_toggles_the_flatpak_auto_confirm_row(self):
-        # Round 13: the new '- Flatpak -' section's toggle row is selectable;
-        # 11 downs from the first selectable row (ask) lands on it.
-        async with self._session(["down"] * 11 + ["space"]) as (app, pilot):
+        # Round 13 added the '- Flatpak -' section's toggle row; round 14
+        # moved it directly after '- Emerge options -': 9 downs from the
+        # first selectable row (ask) lands on it.
+        async with self._session(["down"] * 9 + ["space"]) as (app, pilot):
             self.assertTrue(app.settings["flatpak_auto_confirm"])
             self.assertTrue(app.settings["ask"])  # untouched
 
@@ -178,8 +181,9 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
                 async with app.run_test() as pilot:
                     await pilot.pause()
                     await self._open_settings(pilot, app)
-                    # 9 downs from ask → the "Record build times (qlop)" row.
-                    for _ in range(9):
+                    # 10 downs from ask → the "Record build times (qlop)"
+                    # row (round 14: the Flatpak section comes before it).
+                    for _ in range(10):
                         await pilot.press("down")
                     await pilot.pause()
                     await pilot.press("enter")
@@ -190,7 +194,9 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
                     p.stop()
 
     async def test_enter_on_back_row_returns_to_menu(self):
-        async with self._session(["down"] * 10 + ["enter"]) as (app, pilot):
+        # Round 14: '- Other -' is the last section, so 'Go back to main
+        # menu' is 11 downs from the first selectable row (ask).
+        async with self._session(["down"] * 11 + ["enter"]) as (app, pilot):
             self.assertIsInstance(app.screen, MenuScreen)
 
     async def test_escape_returns_to_menu(self):
@@ -222,7 +228,11 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
             # 1 '=' flank on each side).
             self.assertEqual(top.region.width, bottom.region.width)
             self.assertEqual(top.region.width, row.region.width)
-            self.assertEqual(top.region.width, field.region.width + 4)
+            # Round 14: the field's content column must match the rows'
+            # content column exactly (developer alignment directive), so the
+            # Input is now 6 columns narrower than the box widget: 1 padding
+            # column + 1 '=' flank + 1 margin column on EACH side.
+            self.assertEqual(top.region.width, field.region.width + 6)
             with self.assertRaises(NoMatches):
                 screen.query_one("#exclude-label")
 
@@ -293,6 +303,94 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(field_rows), 1)
             field_contents = [c for _x, _cw, c in by_y[field_rows[0]]]
             self.assertIn("=", field_contents)
+
+    async def test_exclude_field_content_column_matches_checkbox_column(self):
+        # Round 14 (developer): the exclude Input's content must start at the
+        # SAME on-screen column as the "[x]"/"[ ]" checkbox markers of the
+        # rows above (one space between the left '=' and the content), and
+        # the field's content column must leave exactly ONE space before the
+        # right '=' — the row reads as part of the same '='-bordered column.
+        async with self._session([]) as (app, pilot):
+            items = _svg_text_items(app)
+            by_y: dict[float, list[tuple[float, float, str]]] = {}
+            for x, y, char_width, content in items:
+                by_y.setdefault(y, []).append((x, char_width, content))
+
+            # Character width + left '=' column, from a checkbox row: its
+            # content is "= [x] Ask (-a) ..." — the marker sits at content
+            # offset 2, i.e. one space between the '=' and the content.
+            checkbox_y = next(
+                y for y in by_y
+                if any("[x] Ask" in c for _x, _cw, c in by_y[y])
+            )
+            left_item = next(
+                (x, cw, c) for x, cw, c in by_y[checkbox_y] if c.startswith("=")
+            )
+            left_col, char_width = left_item[0], left_item[1]
+            marker_col = left_col + 2 * char_width
+
+            # The field row (placeholder visible) flanked by bare '=' items.
+            field_y = next(
+                y for y in by_y
+                if any("comma-separated" in c for _x, _cw, c in by_y[y])
+                and any(c == "=" for _x, _cw, c in by_y[y])
+            )
+            field_items = by_y[field_y]
+            content_items = [
+                (x, cw, c) for x, cw, c in field_items if c != "="
+            ]
+            self.assertEqual(len(content_items), 1)
+            content_x, content_cw, content_text = content_items[0]
+            # The field content starts at EXACTLY the checkbox-marker column
+            # (one space between the left '=' and the content)...
+            self.assertAlmostEqual(content_x, marker_col, delta=0.5)
+            self.assertAlmostEqual(content_cw, char_width, delta=0.01)
+            # ...and fills exactly the rows' content-column width
+            # (_BOX_WIDTH - 4: one space + one '=' flank on EACH side), so
+            # the right '=' sits exactly ONE column after the content ends.
+            self.assertEqual(len(content_text), _BOX_WIDTH - 4)
+            flanks = sorted(x for x, _cw, c in field_items if c == "=")
+            self.assertEqual(len(flanks), 2)  # both '=' flanks present
+            content_end = content_x + len(content_text) * content_cw
+            self.assertAlmostEqual(
+                flanks[-1] - content_end, char_width, delta=0.5
+            )
+
+            # Typed content starts at the SAME column too (the cursor takes
+            # the field's last content column, so 30 chars + cursor = the
+            # full _BOX_WIDTH - 4 column).
+            app.screen.query_one("#exclude-input", ExcludeInput).focus()
+            for ch in "x" * 60:
+                await pilot.press(ch)
+            await pilot.pause()
+            items = _svg_text_items(app)
+            by_y.clear()
+            for x, y, char_width, content in items:
+                by_y.setdefault(y, []).append((x, char_width, content))
+            typed_y = next(
+                y for y in by_y
+                if any("xxxx" in c for _x, _cw, c in by_y[y])
+                and any(c == "=" for _x, _cw, c in by_y[y])
+            )
+            typed_x = next(
+                x for x, _cw, c in by_y[typed_y] if "xxxx" in c
+            )
+            self.assertAlmostEqual(typed_x, marker_col, delta=0.5)
+
+    async def test_section_order_emerge_flatpak_other_last(self):
+        # Round 14 (developer): '- Flatpak -' comes directly after the
+        # '- Emerge options -' section and '- Other -' is ALWAYS the last
+        # section — checked on the rendered box content.
+        async with self._session([]) as (app, pilot):
+            content = self._box_content(app)
+            headers = [
+                line.strip("= ").strip()
+                for line in content.splitlines()
+                if line.startswith("= - ") and line.endswith(" =")
+            ]
+            self.assertEqual(
+                headers, ["- Emerge options -", "- Flatpak -", "- Other -"]
+            )
 
     async def test_exclude_row_is_last_row_of_top_half(self):
         # The "Exclude packages" row must be the LAST content row of the top

@@ -2,10 +2,12 @@
 
 ONE box with non-selectable section header rows (developer point 7):
 ``- Emerge options -`` (Ask, Verbose, Quiet, Update, Deep, New use, Changed
-use, Sudo, Exclude packages) then ``- Other -`` (Record build times (qlop),
-Go back to main menu). Navigation skips the headers; space/enter/escape keep
-their existing meanings. The exclude-packages Input renders directly under
-its row (the old detached "Exclude packages:" label is gone). Every change
+use, Sudo, Exclude packages), then ``- Flatpak -`` (Auto-confirm), then
+``- Other -`` (Record build times (qlop), Go back to main menu). Round 14
+developer directive: ``- Other -`` is ALWAYS the last section. Navigation
+skips the headers; space/enter/escape keep their existing meanings. The
+exclude-packages Input renders directly under its row (the old detached
+"Exclude packages:" label is gone). Every change
 is persisted immediately to settings.json in the program folder (see
 gentoo_update.settings).
 """
@@ -57,12 +59,13 @@ ROWS = [
     ("bool", "changed_use", "Changed use (--changed-use)"),
     ("bool", "sudo", "Sudo"),
     ("text", "exclude_packages", "Exclude packages"),
+    # Round 13 added the flatpak section; round 14 (developer directive) moved
+    # it directly after '- Emerge options -' so '- Other -' is ALWAYS last.
+    ("header", None, "- Flatpak -"),
+    ("bool", "flatpak_auto_confirm", "Auto-confirm (-y)"),
     ("header", None, "- Other -"),
     ("action", None, "Record build times (qlop)"),
     ("back", None, "Go back to main menu"),
-    # Round 13: third section — flatpak (one toggle row; SPEC round 13).
-    ("header", None, "- Flatpak -"),
-    ("bool", "flatpak_auto_confirm", "Auto-confirm (-y)"),
 ]
 
 # Content width of the settings box (row texts + the "= " prefix and the
@@ -131,8 +134,8 @@ class SettingsScreen(Screen):
 
     /* Round 10: the box is rendered as TWO Statics (top section above the
        exclude field row, bottom section below it) sharing one width, so the
-       column stays uniform: header/rows, the field row, then "- Other -"
-       rows. */
+       column stays uniform: header/rows, the field row, then the sections
+       below it (round 14 order: "- Flatpak -", then "- Other -" last). */
     #settings-box,
     #settings-box-bottom {{
         width: auto;
@@ -158,9 +161,16 @@ class SettingsScreen(Screen):
         height: 1;
     }}
 
-    /* The field fills the row between the '=' flanks. */
+    /* Round 14 (developer): the field's content must start at the SAME
+       column as the "[x]"/"[ ]" markers of the box rows (one space between
+       the left '=' and the content) and leave one space before the right
+       '='. The rows carry a space after their '=' ("= {{text}}" format), so
+       the field gets a one-column margin on BOTH sides: its content area is
+       then exactly as wide as the rows' content column (between the two '='
+       flanks) and starts one column in, matching the marker column. */
     #exclude-input {{
         width: 1fr;
+        margin: 0 1;
     }}
 
     /* Round 6 live preview, round 8: the preview block lives OUTSIDE the
