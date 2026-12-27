@@ -3,7 +3,10 @@
 ## Rules (set by the developer)
 - Don't add features the developer hasn't asked for. If you come up with something, ask before implementing it.
 - The developer wants to know what is happening so communication is key. Explain decisions and open questions clearly.
-- NEVER run `eix-sync`, `emerge`, or `sudo` at any stage of building or testing this app (developer rule, 2026-12-26). Real command execution has system side effects; the developer tests those himself in the finished app and reports back. Verify command assembly as pure logic only.
+- NEVER run ANY system-mutating or credential-prompting command at any stage of building or testing this app — this includes, at minimum: `emerge`, `eix-sync`, `sudo`, `eselect news read`, and `flatpak update` (developer rule, strengthened 2026-12-27 after one accidental `flatpak update` run by a worker: "We cant have accidental violations, make sure that never happens again"). The rule is CATEGORICAL, not a checklist: if a command can change system state, prompt for a password, or update anything, it is forbidden during development — even when piped with `n`, even when "cancelled at the prompt", even "just to verify". The developer tests real behavior himself in the finished app and reports back. Verify command assembly as pure logic only.
+- ALLOWED during development (read-only, no state change): `--help`/`--version` flags, `flatpak list`, `flatpak remotes`, reading module sources and man pages, and the full test suite (tests must be hermetic — subprocess patched everywhere).
+- If an agent believes a real command is absolutely unavoidable, it must STOP and ask the developer first. No self-justification, no exceptions.
+- These rules apply to EVERY agent session working on this project — manager and workers alike.
 - If the developer tells more rules, add them here.
 
 ## Project layout
