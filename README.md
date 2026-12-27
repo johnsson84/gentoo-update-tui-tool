@@ -1,4 +1,4 @@
-# gentoo-update
+# Gentoo Update Tool
 
 A small terminal UI (TUI) for keeping a Gentoo system up to date. Built with Python and [Textual](https://textual.textualize.io/).
 
