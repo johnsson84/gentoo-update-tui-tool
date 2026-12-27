@@ -147,6 +147,11 @@ Options:
 - **Settings preview no longer wraps:** it moved OUT of the shrink-to-content `#settings-wrap` column (where `width: 100%` forced wrapping at the settings-box width) into its own Center sibling on the screen, `width: auto` — it now renders identically to the main-menu preview (same left column on both screens, asserted in tests).
 - Round 7 behavior kept: short clustered flag forms (`-avuDN`), single source of truth (FLAG_MAP), execution tokens unchanged.
 
+## Developer decisions 2026-12-27 (round 9)
+
+- The displayed "Update system:" preview line must NOT show the shell `time` wrapper — developer: it is not essential for the user to see. DISPLAY-ONLY: `update_system_command` keeps returning the real `time ...` string and the runner executes it unchanged (the `time` keyword and the app-measured finish-screen duration are untouched).
+- Implementation: `build_preview_lines` strips a leading `time ` from the formatted update-system line at the display layer only. Tests assert the displayed line has no `time` while the executed string still does.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).

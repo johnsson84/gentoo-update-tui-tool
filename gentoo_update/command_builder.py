@@ -225,14 +225,22 @@ def build_preview_lines(
     Round 7: DISPLAY-ONLY short flag forms — the emerge flag tokens are shown
     clustered (``emerge -avuDN @world``) per the developer's request, derived
     from the same FLAG_MAP table via shorten_flag_tokens. The sync command and
-    every non-flag token (sudo, time, --pretend, --exclude, @world) are
-    unchanged; the runner never sees these display forms.
+    every non-flag token (sudo, --pretend, --exclude, @world) are unchanged;
+    the runner never sees these display forms.
+
+    Round 9: the shell's ``time`` wrapper is stripped from the DISPLAYED
+    "Update system:" line only — the developer decided it is not essential
+    for the user to see. ``update_system_command`` keeps returning the real
+    ``time ...`` string (the runner executes it unchanged).
     """
     sync, pretend = check_updates_commands(
         settings, is_root=is_root, eix_available=eix_available
     )
     update = update_system_command(settings, is_root=is_root)
+    update_display = format_command(update, short=True)
+    if update_display.startswith("time "):
+        update_display = update_display.removeprefix("time ")
     return [
         f"Check updates : {format_command(sync)} && {format_command(pretend, short=True)}",
-        f"Update system: {format_command(update, short=True)}",
+        f"Update system: {update_display}",
     ]

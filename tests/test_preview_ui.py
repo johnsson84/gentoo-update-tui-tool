@@ -46,10 +46,11 @@ class PreviewLinesTest(unittest.TestCase):
         settings["exclude_packages"] = "firefox, gcc"
         lines = build_preview_lines(settings, is_root=True, eix_available=True)
         # Check-updates line: sync && pretend emerge — the exact commands that
-        # would run, in short-flag display form.
+        # would run, in short-flag display form. Round 9: the displayed
+        # update-system line drops the shell 'time' wrapper (execution keeps it).
         self.assertIn("emerge -avuDN --pretend @world", lines[0])
         self.assertIn("--exclude 'firefox gcc'", lines[0])
-        self.assertIn("time emerge -avuDN @world --exclude 'firefox gcc'", lines[1])
+        self.assertEqual(lines[1], "Update system: emerge -avuDN @world --exclude 'firefox gcc'")
 
 
 class PreviewUiTest(unittest.IsolatedAsyncioTestCase):

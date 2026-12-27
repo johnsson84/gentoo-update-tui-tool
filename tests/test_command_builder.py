@@ -335,16 +335,34 @@ class TestPreviewLines(unittest.TestCase):
             lines[0],
             "Check updates : eix-sync && emerge -avuDN --pretend @world",
         )
+        # Round 9: the displayed update line has NO 'time' wrapper ...
         self.assertEqual(
             lines[1],
-            "Update system: time emerge -avuDN @world",
+            "Update system: emerge -avuDN @world",
+        )
+
+    def test_preview_strips_time_but_execution_keeps_it(self):
+        # Round 9: display-only strip of the leading 'time ' — the real
+        # executed string (what the runner gets) keeps the wrapper.
+        settings = settings_with()
+        lines = build_preview_lines(settings, is_root=True, eix_available=True)
+        self.assertFalse(lines[1].startswith("Update system: time "))
+        self.assertNotIn("time ", lines[1])
+        self.assertTrue(update_system_command(settings, is_root=True).startswith("time "))
+        # Also with sudo: display drops 'time', execution keeps 'time sudo'.
+        lines = build_preview_lines(settings_with(sudo=True), is_root=False, eix_available=True)
+        self.assertEqual(lines[1], "Update system: sudo emerge -avuDN @world")
+        self.assertEqual(
+            update_system_command(settings_with(sudo=True), is_root=False),
+            "time sudo emerge --ask --verbose --update --deep --newuse @world",
         )
 
     def test_preview_shows_sudo_only_when_non_root_and_enabled(self):
         settings = settings_with(sudo=True)
         lines = build_preview_lines(settings, is_root=False, eix_available=False)
         self.assertIn("sudo emerge --sync", lines[0])
-        self.assertIn("time sudo emerge", lines[1])
+        # Round 9: no 'time' wrapper in the display; sudo still shown.
+        self.assertEqual(lines[1], "Update system: sudo emerge -avuDN @world")
         lines = build_preview_lines(settings_with(sudo=False), is_root=False, eix_available=False)
         self.assertNotIn("sudo", lines[0])
 
@@ -354,14 +372,15 @@ class TestPreviewLines(unittest.TestCase):
         # The joined --exclude argument survives shlex quoting as one word;
         # --exclude itself keeps its long form (not a clustered boolean).
         self.assertIn("emerge -avuDN --pretend @world --exclude 'firefox gcc'", lines[0])
-        self.assertIn("time emerge -avuDN @world --exclude 'firefox gcc'", lines[1])
+        self.assertIn("emerge -avuDN @world --exclude 'firefox gcc'", lines[1])
+        self.assertNotIn("time ", lines[1])
 
     def test_preview_changed_use_display(self):
         # changed-use has no short option: it stays long, as its own token.
         settings = settings_with(changed_use=True)
         lines = build_preview_lines(settings, is_root=True, eix_available=True)
         self.assertIn("emerge -avuDN --changed-use --pretend @world", lines[0])
-        self.assertIn("time emerge -avuDN --changed-use @world", lines[1])
+        self.assertEqual(lines[1], "Update system: emerge -avuDN --changed-use @world")
 
 
 if __name__ == "__main__":
