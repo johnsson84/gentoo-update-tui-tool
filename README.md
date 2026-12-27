@@ -46,8 +46,7 @@ The two lines at the bottom always show the real commands the app would run, bui
 
 ```sh
 git clone https://github.com/johnsson84/gentoo-update-tui-tool.git
-cd gentoo-update-tui-tool
-git checkout dev            # dev is the working branch; master holds releases
+cd gentoo-update-tui-tool   # you land on master — the stable, released version
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ./gentoo-update
