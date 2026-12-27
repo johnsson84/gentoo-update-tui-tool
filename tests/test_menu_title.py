@@ -6,6 +6,9 @@ Round 16 (developer): the title is now the developer-supplied 6-line
 ASCII-art block reading 'Gentoo Update Tool' (widest line 96 columns),
 embedded VERBATIM as the constant TITLE_ART in gentoo_update.menu_screen.
 Settings/news/finish screens remain title-free.
+Round 17 (developer): the title is WIDTH-ADAPTIVE — below the art's width
+(TITLE_ART_WIDTH, derived from TITLE_ART's longest line) a plain bold text
+line 'Gentoo Update Tool' is shown instead; the swap happens live on resize.
 
 Hermetic: settings/build-times files redirected to a temp dir, news check and
 flatpak detection stubbed — no real emerge/eix-sync/sudo/news/flatpak command
@@ -33,6 +36,7 @@ from gentoo_update import runner  # noqa: E402
 from gentoo_update import settings as settings_module  # noqa: E402
 from gentoo_update.app import GentooUpdateApp  # noqa: E402
 from gentoo_update.menu_screen import TITLE_ART  # noqa: E402
+from gentoo_update.menu_screen import TITLE_ART_WIDTH, FALLBACK_TITLE  # noqa: E402
 from gentoo_update.menu_screen import MenuScreen  # noqa: E402
 from textual.css.query import NoMatches  # noqa: E402
 from textual.widgets import Static  # noqa: E402
@@ -68,13 +72,13 @@ def _svg_text_items(app) -> list[tuple[float, str]]:
 
 
 @asynccontextmanager
-async def _app_session():
+async def _app_session(width: int = 120):
     """Headless app with settings.json and build_times.json redirected to a
     temp file; news check and flatpak detection stubbed hermetically.
 
-    Round 16: the terminal is 120 columns wide so the 96-column art renders
-    unwrapped (on narrower real terminals it wraps — recorded caveat, the
-    developer watches for that; no wrap-handling logic)."""
+    Round 16: the default terminal is 120 columns wide so the 96-column art
+    renders unwrapped. Round 17: the width is a parameter — narrow sessions
+    (e.g. 80 cols) get the fallback text line instead of the art."""
     with tempfile.TemporaryDirectory() as tmp:
         patchers = [
             patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
@@ -87,7 +91,7 @@ async def _app_session():
             p.start()
         app = GentooUpdateApp()
         try:
-            async with app.run_test(size=(120, 40)) as pilot:
+            async with app.run_test(size=(width, 40)) as pilot:
                 await pilot.pause()
                 yield app, pilot
         finally:
@@ -156,6 +160,43 @@ class MenuTitleTest(unittest.IsolatedAsyncioTestCase):
             await pilot.press("3")  # Settings again — still entry 3
             await pilot.pause()
             self.assertIsInstance(app.screen, SettingsScreen)
+
+    async def test_narrow_console_shows_the_fallback_line_not_the_art(self):
+        # Round 17: below the art's width (96 cols) the title is the plain
+        # bold text line 'Gentoo Update Tool' — the art is NOT shown.
+        async with _app_session(width=80) as (app, pilot):
+            self.assertEqual(TITLE_ART_WIDTH, 96)  # derived from TITLE_ART
+            content = _static_content(app.screen.query_one("#title-box", Static))
+            self.assertEqual(content, FALLBACK_TITLE)
+            self.assertEqual(content, "[bold]Gentoo Update Tool[/bold]")
+            self.assertNotIn("______", content)  # no art anywhere
+            self.assertNotIn("/ ____/", content)
+
+    async def test_wide_console_shows_the_art_not_the_line(self):
+        # Round 17: at or above the art's width the art shows, line does not.
+        async with _app_session(width=120) as (app, pilot):
+            content = _static_content(app.screen.query_one("#title-box", Static))
+            self.assertEqual(content, EXPECTED_TITLE_ART)
+            self.assertNotIn("Gentoo Update Tool", content)
+
+    async def test_resize_swaps_the_title_both_directions(self):
+        # Round 17: live swap on window resize — narrow -> line, wide -> art.
+        async with _app_session(width=120) as (app, pilot):
+            title = app.screen.query_one("#title-box", Static)
+            self.assertEqual(_static_content(title), EXPECTED_TITLE_ART)
+            await pilot.resize_terminal(80, 40)
+            await pilot.pause()
+            self.assertEqual(_static_content(title), FALLBACK_TITLE)
+            await pilot.resize_terminal(120, 40)
+            await pilot.pause()
+            self.assertEqual(_static_content(title), EXPECTED_TITLE_ART)
+            # Boundary: exactly the art's width (96) shows the art.
+            await pilot.resize_terminal(TITLE_ART_WIDTH, 40)
+            await pilot.pause()
+            self.assertEqual(_static_content(title), EXPECTED_TITLE_ART)
+            await pilot.resize_terminal(TITLE_ART_WIDTH - 1, 40)
+            await pilot.pause()
+            self.assertEqual(_static_content(title), FALLBACK_TITLE)
 
     async def test_title_does_not_disturb_menu_box_or_preview_centering(self):
         async with _app_session() as (app, pilot):

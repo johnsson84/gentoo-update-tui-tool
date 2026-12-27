@@ -11,7 +11,7 @@ from rich.markup import escape
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Center
-from textual.events import ScreenResume
+from textual.events import Resize, ScreenResume
 from textual.screen import Screen
 from textual.widgets import Static
 
@@ -52,6 +52,13 @@ TITLE_ART = r"""   ______           __                  __  __          __      
 / /_/ /  __/ / / / /_/ /_/ / /_/ /   / /_/ / /_/ / /_/ / /_/ / /_/  __/    / / / /_/ / /_/ /
 \____/\___/_/ /_/\__/\____/\____/    \____/ .___/\__,_/\__,_/\__/\___/    /_/  \____/\____/_/
                                          /_/"""
+
+# Round 17 (developer): the art is clipped at the right edge on terminals
+# narrower than its widest line. The title is WIDTH-ADAPTIVE: below the art's
+# width a plain bold text line is shown instead. The threshold is DERIVED
+# from TITLE_ART itself (its longest line) — no magic number.
+TITLE_ART_WIDTH = max(len(line) for line in TITLE_ART.splitlines())
+FALLBACK_TITLE = "[bold]Gentoo Update Tool[/bold]"
 
 
 class MenuScreen(Screen):
@@ -134,7 +141,7 @@ class MenuScreen(Screen):
         # the ETA line shares the preview block's left column exactly
         # (verified headlessly: same x for both widgets).
         with Center():
-            yield Static(TITLE_ART, id="title-box")
+            yield Static(self._title_content(), id="title-box")
         with Center():
             yield Static(self._render_menu(), id="menu-box")
         with Center():
@@ -145,6 +152,24 @@ class MenuScreen(Screen):
         self._refresh_preview()
         self._refresh_eta()
 
+    def _title_content(self) -> str:
+        """Round 17: the width-adaptive main-menu title. Below the art's
+        width (TITLE_ART_WIDTH, derived from TITLE_ART's longest line) a plain
+        bold text line 'Gentoo Update Tool' is shown instead of the art; at or
+        above it, the art. Main-menu only."""
+        if self.app.size.width < TITLE_ART_WIDTH:
+            return FALLBACK_TITLE
+        return TITLE_ART
+
+    def _refresh_title(self) -> None:
+        self.query_one("#title-box", Static).update(self._title_content())
+
+    def on_resize(self, event: Resize) -> None:
+        # Round 17: live swap on window resize, BOTH directions — narrow ->
+        # text line, wide -> art. (Also refreshed on screen resume, in case
+        # the terminal was resized while another screen was open.)
+        self._refresh_title()
+
     def on_screen_resume(self, event: ScreenResume) -> None:
         # Round 6: settings may have changed while the settings screen was
         # open — refresh the live preview on the way back. Round 10: also
@@ -154,6 +179,7 @@ class MenuScreen(Screen):
         # — clamp the selection and re-render the menu from the CURRENT list.
         self._selected = min(self._selected, max(0, len(self._menu_kinds()) - 1))
         self._refresh_menu()
+        self._refresh_title()
         self._refresh_preview()
         self._refresh_eta()
 
