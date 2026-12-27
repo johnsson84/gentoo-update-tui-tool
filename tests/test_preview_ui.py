@@ -146,10 +146,45 @@ async def _menu_app():
                 p.stop()
 
 
-class CenteringTest(unittest.IsolatedAsyncioTestCase):
-    """Round 7: menu box and preview lines are centered in the console."""
+def _preview_line_columns(app) -> list[float]:
+    """Start columns of the rendered preview lines (menu or settings screen)."""
+    return [
+        column
+        for column, content in _svg_text_items(app)
+        if "Check updates :" in content or "Update system:" in content
+    ]
 
-    async def test_menu_box_is_centered_and_preview_spans_full_width(self):
+
+class CenteringTest(unittest.IsolatedAsyncioTestCase):
+    """Round 8: the preview is ONE left-aligned block, centered as a whole.
+
+    Developer acceptance criterion: both preview lines begin at the SAME left
+    column on BOTH screens (no per-line centering), and the block sits centered
+    in the console — while the menu box / settings box stay centered too.
+    """
+
+    async def test_menu_preview_lines_share_left_edge(self):
+        async with _menu_app() as (app, pilot):
+            screen_width = app.size.width
+            items = _svg_text_items(app)
+            preview_items = [
+                (column, content)
+                for column, content in items
+                if "Check updates :" in content or "Update system:" in content
+            ]
+            # Exactly two rendered lines — neither wrapped...
+            self.assertEqual(len(preview_items), 2, msg=items)
+            # ...and both begin at the SAME left column (the block's edge).
+            columns = {column for column, _content in preview_items}
+            self.assertEqual(len(columns), 1, msg=preview_items)
+            # The shared left edge is the centered position of the longest
+            # line: column (width - len) / 2 (±1.5 for SVG fractional metrics).
+            longest = max(len(content) for _column, content in preview_items)
+            expected = (screen_width - longest) / 2
+            column = preview_items[0][0]
+            self.assertLessEqual(abs(column - expected), 1.5)
+
+    async def test_menu_box_stays_centered_and_preview_block_is_centered(self):
         async with _menu_app() as (app, pilot):
             screen_width = app.size.width
             menu_box = app.screen.query_one("#menu-box")
@@ -159,28 +194,16 @@ class CenteringTest(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(
                 menu_box.region.x, (screen_width - menu_box.region.width) // 2, delta=1
             )
-            # ...while the preview box spans the full width (its TEXT is what
-            # gets centered — see test_preview_text_is_centered).
-            self.assertEqual(preview_box.region.x, 0)
-            self.assertEqual(preview_box.region.width, screen_width)
+            # ...and so is the preview block: shrink-to-fit (longest line +
+            # padding), centered as a whole — NOT full-width any more.
+            self.assertLess(preview_box.region.width, screen_width)
+            self.assertAlmostEqual(
+                preview_box.region.x,
+                (screen_width - preview_box.region.width) // 2,
+                delta=1,
+            )
 
-    async def test_preview_text_is_centered(self):
-        async with _menu_app() as (app, pilot):
-            screen_width = app.size.width
-            items = _svg_text_items(app)
-            preview_items = [
-                (column, content)
-                for column, content in items
-                if "Check updates :" in content or "Update system:" in content
-            ]
-            self.assertTrue(preview_items, "preview lines missing from render")
-            for column, content in preview_items:
-                # Centered text starts at column (width - len) / 2; allow a
-                # tolerance of 1.5 columns for the SVG's fractional metrics.
-                expected = (screen_width - len(content)) / 2
-                self.assertLessEqual(abs(column - expected), 1.5, msg=content)
-
-    async def test_settings_screen_column_stays_centered(self):
+    async def test_settings_preview_matches_menu_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
             patchers = [
                 patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
@@ -192,20 +215,34 @@ class CenteringTest(unittest.IsolatedAsyncioTestCase):
             try:
                 app = GentooUpdateApp()
                 async with app.run_test() as pilot:
+                    await pilot.pause()
+                    menu_columns = _preview_line_columns(app)
+                    self.assertEqual(len(menu_columns), 2)
                     await pilot.press("3")  # open settings
                     await pilot.pause()
                     screen_width = app.size.width
                     settings_box = app.screen.query_one("#settings-box")
                     preview_box = app.screen.query_one("#preview-box")
-                    # The whole settings column (box + preview) is centered...
+                    # The settings column stays centered, as before...
                     self.assertAlmostEqual(
                         settings_box.region.x,
                         (screen_width - settings_box.region.width) // 2,
                         delta=1,
                     )
-                    # ...and the preview sits in that same centered column.
-                    self.assertEqual(preview_box.region.x, settings_box.region.x)
-                    self.assertEqual(preview_box.region.width, settings_box.region.width)
+                    # ...and the settings-screen preview looks THE SAME as the
+                    # main-menu preview: two unwrapped lines sharing one left
+                    # edge, at the same on-screen column on both screens.
+                    settings_columns = _preview_line_columns(app)
+                    self.assertEqual(len(settings_columns), 2)
+                    self.assertEqual(len(set(settings_columns)), 1)
+                    self.assertEqual(settings_columns, menu_columns)
+                    # The preview block itself is centered in the console.
+                    self.assertLess(preview_box.region.width, screen_width)
+                    self.assertAlmostEqual(
+                        preview_box.region.x,
+                        (screen_width - preview_box.region.width) // 2,
+                        delta=1,
+                    )
             finally:
                 for p in patchers:
                     p.stop()

@@ -9,7 +9,7 @@ settings.json in the program folder (see gentoo_update.settings).
 from rich.markup import escape
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
+from textual.containers import Center, Vertical
 from textual.screen import Screen
 from textual.widgets import Input, Label, Static
 
@@ -104,16 +104,15 @@ class SettingsScreen(Screen):
         width: 100%;
     }
 
-    /* Round 6 live preview: full width so long command lines wrap.
-       Round 7: text centered in the console (developer request) — the box
-       spans the shrink-to-content column, the TEXT is centered per line,
-       so the preview sits centered under the settings box like the menu
-       screen's preview. */
+    /* Round 6 live preview, round 8: the preview block lives OUTSIDE the
+       shrink-to-content settings column (its own single-child Center on the
+       screen), width: auto shrink-wraps the longest line so nothing wraps —
+       it looks exactly like the main-menu preview: one left-aligned block,
+       centered as a whole in the console. */
     #preview-box {
-        width: 100%;
+        width: auto;
         height: auto;
         margin-top: 1;
-        text-align: center;
     }
     """
 
@@ -125,14 +124,23 @@ class SettingsScreen(Screen):
         self._selected = 0
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="settings-wrap"):
-            yield Static(self._render_list(), id="settings-box")
-            yield Label("Exclude packages:", id="exclude-label")
-            yield ExcludeInput(
-                placeholder="comma-separated, e.g.: firefox, gcc",
-                id="exclude-input",
-                value=str(self._settings.get("exclude_packages", "")),
-            )
+        # Round 8: two independently centered blocks, each in its own
+        # single-child Center (Textual's container align shifts a GROUP of
+        # children by one common offset — it never centers children
+        # individually, so a Center with extra siblings would pin them to the
+        # group's left edge). The settings column keeps its shrink-to-content
+        # width; the preview becomes its own width:auto block, matching the
+        # main-menu preview exactly.
+        with Center():
+            with Vertical(id="settings-wrap"):
+                yield Static(self._render_list(), id="settings-box")
+                yield Label("Exclude packages:", id="exclude-label")
+                yield ExcludeInput(
+                    placeholder="comma-separated, e.g.: firefox, gcc",
+                    id="exclude-input",
+                    value=str(self._settings.get("exclude_packages", "")),
+                )
+        with Center():
             yield Static(self._render_preview(), id="preview-box")
 
     def on_mount(self) -> None:

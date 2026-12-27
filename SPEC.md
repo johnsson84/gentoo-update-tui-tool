@@ -134,6 +134,19 @@ Options:
 - **Centering:** the preview boxes keep their geometry (full-width on the menu screen, column-width on the settings screen) and gained `text-align: center`, so each preview line is centered in the console. This also FIXED a round-6 regression: with two children in one `Center`, Textual aligns them as a block, which left the menu box hard against the left edge once the full-width preview sibling was added — the menu box now has its own nested `Center` wrapper and is centered again (verified headlessly via widget regions and SVG-screenshot text positions in `tests/test_preview_ui.py`).
 - Tests: 83 (was 72) — short-form clustering/ordering/changed-use/pass-through, execution-tokens-unchanged, updated preview expectations, and centering geometry checks.
 
+## Developer decisions 2026-12-27 (round 8)
+
+- Preview lines must start at the SAME left position on both screens: both lines share one left edge (left-aligned text block), with the block as a whole centered in the console. No per-line centering — that made the shorter second line start further right than the first (developer: "i dont like how off they are from eachother").
+- Settings-screen preview must look the same as the main-menu preview (no ugly wrapped/centered lines there).
+- Developer has NOW authorized agents to push to origin (previously pushing was the developer's job). Agents still never push/force-push master.
+
+## Implementation notes: round 8 (2026-12-27)
+
+- **Shared-left-edge preview block:** round 7's per-line `text-align: center` is gone. Each preview is ONE Static whose `width: auto` shrink-wraps its longest line, so both lines share the block's left edge; the block is centered as a whole by its own single-child `Center` wrapper. Verified headlessly: both lines render at the same on-screen column on both screens (`tests/test_preview_ui.py` asserts the shared column, that it equals the centered position of the longest line, and that the menu/settings boxes stay centered).
+- **Why one Center per block:** Textual's container `align` shifts a GROUP of children by one common offset (`textual/_arrange.py`) — it never centers children individually, and a shrink-to-content child sitting beside a full-width sibling gets pinned to the screen's left edge (the round-6 regression). A single-child Center is the only reliable per-block centering primitive, so both screens now compose as: `Center(menu/settings column)` + `Center(preview block)`.
+- **Settings preview no longer wraps:** it moved OUT of the shrink-to-content `#settings-wrap` column (where `width: 100%` forced wrapping at the settings-box width) into its own Center sibling on the screen, `width: auto` — it now renders identically to the main-menu preview (same left column on both screens, asserted in tests).
+- Round 7 behavior kept: short clustered flag forms (`-avuDN`), single source of truth (FLAG_MAP), execution tokens unchanged.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).

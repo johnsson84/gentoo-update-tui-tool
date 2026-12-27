@@ -35,15 +35,16 @@ class MenuScreen(Screen):
         padding: 0 1;
     }
 
-    /* Round 6 live preview: full width so long command lines wrap.
-       Round 7: text centered in the console (developer request) — the box
-       still spans the full width, the TEXT is centered per line. */
+    /* Round 6 live preview: shown below the menu box. Round 8 (developer):
+       the two lines form ONE left-aligned text block, centered as a whole —
+       width: auto shrink-wraps the longest line (no per-line centering), and
+       the block's own single-child Center wrapper centers it in the console,
+       exactly like the menu box above. */
     #preview-box {
-        width: 1fr;
+        width: auto;
         height: auto;
         margin-top: 1;
         padding: 0 1;
-        text-align: center;
     }
     """
 
@@ -62,14 +63,15 @@ class MenuScreen(Screen):
         self._selected = 0
 
     def compose(self) -> ComposeResult:
+        # Round 8: each centered block gets its OWN single-child Center.
+        # Textual's container `align` shifts a GROUP of children by one common
+        # offset (see textual/_arrange.py) — it never centers children
+        # individually — so a container holding more than one widget can only
+        # center them as a block. One Center per block is the reliable way to
+        # center each block independently (verified headlessly in the tests).
         with Center():
-            # Round 7: the menu box gets its OWN Center wrapper. With two
-            # children in one container Textual aligns them as a block, which
-            # left the menu box hard against the left edge once the full-width
-            # preview sibling was added in round 6. A single-child Center
-            # centers its child reliably (verified headlessly in the tests).
-            with Center():
-                yield Static(self._render_menu(), id="menu-box")
+            yield Static(self._render_menu(), id="menu-box")
+        with Center():
             yield Static(self._render_preview(), id="preview-box")
 
     def on_mount(self) -> None:
