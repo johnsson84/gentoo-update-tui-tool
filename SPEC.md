@@ -6,6 +6,10 @@ TUI app to update Gentoo.
 
 Developer declared v1.0 after testing: `dev` merged into `master` and tagged `v1.0`. All rounds 1-11 included. Future development continues on `dev`; `master` is updated only when the developer explicitly says so.
 
+## RELEASE: v1.1 (2026-12-27)
+
+Developer declared v1.1 after testing the news feature: `dev` merged into `master` and tagged `v1.1`. Adds round 12 (eselect news integration) plus its two developer-reported bug fixes (eselect exit-code quirk, markup-escape order). Versioning follows semver (MINOR bump for a new feature). Future development continues on `dev`; `master` is updated only when the developer explicitly says so.
+
 ## Main menu (first page)
 
 ```

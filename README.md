@@ -108,4 +108,6 @@ All of them live in the program folder and are safe to delete — the app recrea
 
 ## Version
 
-**v1.0** — 2026-12-27
+**v1.1** — 2026-12-27
+
+New in v1.1: eselect news integration — a dynamic `News : N` menu entry when unread news exists, with an in-app reader (eselect's own numbering, sudo-backed `eselect news read`, shown through `less`). Also fixes two bugs found while testing: the News menu not appearing (eselect's misleading exit code) and literal `[reverse]` tags showing on the selected news row.
