@@ -15,6 +15,7 @@ Run from the project root with:
 """
 
 import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -33,6 +34,7 @@ from gentoo_update.menu_screen import MenuScreen  # noqa: E402
 from gentoo_update.news import NewsItem  # noqa: E402
 from gentoo_update.news_screen import NewsScreen  # noqa: E402
 from gentoo_update.settings_screen import SettingsScreen  # noqa: E402
+from rich.console import Console  # noqa: E402
 from textual.widgets import Static  # noqa: E402
 
 
@@ -394,6 +396,32 @@ class NewsScreenTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("N  2024", content)
             # ...and the back row, like the settings screen.
             self.assertIn("Go back to main menu", content)
+
+    async def test_selected_row_renders_as_reverse_not_literal_markup(self):
+        # Regression (developer-reported, round 12): the news box applied
+        # escape() AFTER wrapping the selected row in [reverse]...[/] tags,
+        # escaping the tags themselves — the screen then showed the literal
+        # text "[reverse]" / "[/]". Render the box like Textual does and
+        # check the PLAIN text: no literal tags, eselect numbering intact.
+        session = _NewsSession(sparse_unread_items())
+        async with session.session() as (app, pilot):
+            await pilot.press("2")
+            await pilot.pause()
+            raw = await self._box_content(app)
+            console = Console(
+                file=io.StringIO(),
+                width=200,
+                force_terminal=False,
+                color_system=None,
+            )
+            console.print(raw)
+            plain = console.file.getvalue()
+            self.assertNotIn("[reverse]", plain)
+            self.assertNotIn("[/]", plain)
+            # eselect's own numbering still renders as literal text (digit
+            # brackets are never markup tags for Rich).
+            self.assertIn("[21]", plain)
+            self.assertIn("[33]", plain)
 
     async def test_escape_returns_to_the_menu(self):
         session = _NewsSession(sparse_unread_items())

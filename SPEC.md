@@ -219,7 +219,8 @@ Options:
 ## Implementation notes: round 12 bug fix (2026-12-27, developer-reported)
 
 - **eselect exit-code quirk:** eselect's news module ends `do_list` with `[[ ${n} -eq 0 ]] && ... write_kv_list_entry ...` — a bash function's exit status is its LAST command's, so `eselect news list` exits **1 exactly when news items exist** (and 0 when there are none). The original `unread_items()` gated on a non-zero exit code, which hid the News menu whenever there WAS news to read (developer hit this immediately). Fix: detection keys on STDOUT only — the parser matches '[n]' entry lines, so error output without entries still yields [] gracefully; the exit code is ignored for `news list`. Regression test added (`test_eselect_exit_code_is_ignored_when_items_exist`). Lesson for any future eselect integration: do not trust eselect's exit codes.
-- Tests: 159 (was 158).
+- **Markup-escape order bug (developer-reported, same day):** the news box applied `escape()` AFTER wrapping the selected row in `[reverse]...[/]` tags, escaping the tags themselves — the screen showed literal `[reverse]`/`[/]` text. Fix: escape the row CONTENT first, then wrap the escaped line in the selection tags (the settings screen's order). Regression test renders the box through a Rich Console and asserts no literal tags in the plain text.
+- Tests: 160 (was 158).
 
 ## Deferred features (do NOT implement unless the developer asks)
 

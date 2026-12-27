@@ -76,12 +76,16 @@ class NewsScreen(Screen):
         lines = ["=" * width]
         for index, text in enumerate(rows):
             line = f"= {text}".ljust(width - 1) + "="
+            # Escape the CONTENT first, then wrap the escaped line in the
+            # selection markup — the order matters (settings-screen pattern):
+            # escaping AFTER adding the [reverse] tags would escape the tags
+            # themselves, rendering the literal text "[reverse]" on screen
+            # (developer-reported bug, round 12). Escaped brackets \[21\]
+            # render as literal [21], so the eselect numbering survives.
+            line = escape(line)
             if index == self._selected:
                 line = f"[reverse]{line}[/]"
-            # Escape AFTER padding so the literal "[21]" markers survive Rich
-            # markup parsing instead of being eaten as style tags (same as the
-            # settings screen).
-            lines.append(escape(line))
+            lines.append(line)
         lines.append("=" * width)
         return "\n".join(lines)
 
