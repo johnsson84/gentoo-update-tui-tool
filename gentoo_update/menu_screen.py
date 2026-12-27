@@ -42,6 +42,16 @@ class MenuScreen(Screen):
     """Main menu: arrow keys to move, Enter/number key to select."""
 
     CSS = """
+    /* Round 15 (developer): the app's name above the menu box — centered,
+       bold, NOT selectable (a plain Static: not focusable, and the number-key
+       bindings map to _menu_kinds() positions, which it never touches).
+       Its own single-child Center, same as every other block. */
+    #title-box {
+        width: auto;
+        height: auto;
+        margin-bottom: 1;
+    }
+
     #menu-box {
         width: auto;
         height: auto;
@@ -106,6 +116,8 @@ class MenuScreen(Screen):
         # both shrink-to-fit Statics then start at the group's left edge, so
         # the ETA line shares the preview block's left column exactly
         # (verified headlessly: same x for both widgets).
+        with Center():
+            yield Static("[bold]Gentoo update tool[/bold]", id="title-box")
         with Center():
             yield Static(self._render_menu(), id="menu-box")
         with Center():

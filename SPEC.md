@@ -261,6 +261,15 @@ Options:
 - **Flatpak cancel handling (TASK 3, developer-confirmed mid-round, implemented):** the flatpak update ACTION is now best-effort — its outcome is NEVER classified. `runner._execute` gained a `log_errors: bool = True` keyword; `run_flatpak_update` passes `log_errors=False`, so NO error log is ever written for the flatpak action regardless of exit code (cancelling with 'n' exits 1 — the same code as real failures, so the code is unclassifiable). The finish screen is always the neutral "Flatpak update finished." with `error_log_path=None`. `app.refresh_flatpak_count_async()` is now called after EVERY flatpak action (the old success-only condition removed), so the menu label always reflects reality. README flatpak section notes the best-effort behaviour.
 - **New tests (3):** in tests/test_flatpak.py (`FlatpakBestEffortActionTest`): no error log for exit codes 0/1/2/127; the count refresh fires after every action; the finish screen never mentions an error log. All run hermetically (subprocess.run and LOGS_DIR patched). Tests: 194 (was 191).
 
+## Implementation notes: round 15 (2026-12-27)
+
+- **App title on the main menu:** `menu_screen.py` now yields a `Static("[bold]Gentoo update tool[/bold]", id="title-box")` in its OWN single-child `Center` ABOVE `#menu-box` (the established one-Center-per-block pattern, so it centers as a whole independently). Bold markup for visual distinction; the widget is a plain, non-focusable Static — number-key bindings map to `_menu_kinds()` positions, which the title never touches, so the mappings and selection logic are unchanged. CSS: `width/height: auto` (shrink-to-fit, like the other blocks) plus `margin-bottom: 1` for breathing room. MAIN MENU only — settings/news/finish screens untouched.
+- **New tests (4):** tests/test_menu_title.py (hermetic: settings/build-times temp files, news + flatpak stubbed): exact title text on the main menu; title horizontally centered as a whole (SVG-rendered midpoint vs console midpoint, within a cell); title absent on the settings screen (NoMatches) and number keys still work after a round trip through settings; title midpoint agrees with the menu box's border row midpoint (centering not disturbed). Tests: 198 (was 194).
+
+## Developer decisions 2026-12-27 (round 15) — app title on the main menu
+
+- **App name (developer):** the main menu is missing the app's name above the menu box. Add a centered title line reading exactly `Gentoo update tool` above the menu on the MAIN MENU screen only (settings/news/finish screens unchanged unless the developer asks). Style: match the app's look — centered as a whole in the console, visually distinct (e.g. bold), not selectable, and it must not disturb the existing centering of the menu box, preview lines, or ETA line.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).
