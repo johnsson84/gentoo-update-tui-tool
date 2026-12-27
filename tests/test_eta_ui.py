@@ -65,6 +65,9 @@ async def _app_session():
             # the machine's eselect state (an unread-news menu would shift the
             # number keys these tests press).
             patch("gentoo_update.news.unread_items", lambda: []),
+            # Round 13: hermetic — flatpak detection faked off; the
+            # "Update flatpak" entry would shift the number keys these tests press.
+            patch("gentoo_update.flatpak.binary_present", lambda: False),
         ]
         for p in patchers:
             p.start()
@@ -106,14 +109,14 @@ class EtaBoxTest(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
                 # foo average 150 → "2 min"; bar unrecorded → (+1 ...).
                 self.assertEqual(
-                    app.eta_text, "Next update ETA: 2 min (+1 not recorded packages)"
+                    app.eta_text, "Next emerge update ETA: 2 min (+1 not recorded packages)"
                 )
                 # Back to the menu → the ETA box shows the new text.
                 await pilot.press("escape")
                 await pilot.pause()
                 self.assertIsInstance(app.screen, MenuScreen)
                 eta = _static_content(app.screen.query_one("#eta-box"))
-                self.assertIn("Next update ETA: 2 min (+1 not recorded packages)", eta)
+                self.assertIn("Next emerge update ETA: 2 min (+1 not recorded packages)", eta)
 
     async def test_check_updates_with_no_updates_available(self):
         def fake_execute(app, commands, action, **kwargs):
@@ -126,11 +129,11 @@ class EtaBoxTest(unittest.IsolatedAsyncioTestCase):
             async with _app_session() as (app, pilot):
                 await pilot.press("1")
                 await pilot.pause()
-                self.assertEqual(app.eta_text, "Next update ETA: no updates available")
+                self.assertEqual(app.eta_text, "Next emerge update ETA: no updates available")
 
     async def test_successful_update_system_resets_eta(self):
         async with _app_session() as (app, pilot):
-            app.eta_text = "Next update ETA: 2 min (+1 not recorded packages)"
+            app.eta_text = "Next emerge update ETA: 2 min (+1 not recorded packages)"
             with patch.object(runner, "_execute", lambda app_, commands, action, **kw: None):
                 await pilot.press("2")  # update system (stubbed success)
                 await pilot.pause()
@@ -142,7 +145,7 @@ class EtaBoxTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_update_system_keeps_eta(self):
         async with _app_session() as (app, pilot):
-            app.eta_text = "Next update ETA: 2 min (+1 not recorded packages)"
+            app.eta_text = "Next emerge update ETA: 2 min (+1 not recorded packages)"
             error = Path("/tmp/does-not-matter.log")
 
             def fake_execute(app_, commands, action, **kw):
@@ -152,7 +155,7 @@ class EtaBoxTest(unittest.IsolatedAsyncioTestCase):
                 await pilot.press("2")
                 await pilot.pause()
             # Failed run: no reset, no recording (developer point 4).
-            self.assertEqual(app.eta_text, "Next update ETA: 2 min (+1 not recorded packages)")
+            self.assertEqual(app.eta_text, "Next emerge update ETA: 2 min (+1 not recorded packages)")
 
 
 class EtaAlignmentTest(unittest.IsolatedAsyncioTestCase):
@@ -164,7 +167,7 @@ class EtaAlignmentTest(unittest.IsolatedAsyncioTestCase):
         async with _app_session() as (app, pilot):
             items = _svg_text_items(app)
             eta_cols = {
-                column for column, content in items if "Next update ETA" in content
+                column for column, content in items if "Next emerge update ETA" in content
             }
             preview_cols = {
                 column

@@ -60,6 +60,9 @@ ROWS = [
     ("header", None, "- Other -"),
     ("action", None, "Record build times (qlop)"),
     ("back", None, "Go back to main menu"),
+    # Round 13: third section — flatpak (one toggle row; SPEC round 13).
+    ("header", None, "- Flatpak -"),
+    ("bool", "flatpak_auto_confirm", "Auto-confirm (-y)"),
 ]
 
 # Content width of the settings box (row texts + the "= " prefix and the

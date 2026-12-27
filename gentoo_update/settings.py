@@ -32,6 +32,10 @@ DEFAULTS: dict = {
     "exclude_packages": "",
     # sudo is only used when running as a non-root user (step 4)
     "sudo": True,
+    # round 13: flatpak 'Auto-confirm (-y)' toggle — DEFAULT OFF (the user
+    # answers the Y/n prompt themselves). A missing key in an old settings.json
+    # loads as this default (same graceful pattern as removed keys).
+    "flatpak_auto_confirm": False,
 }
 
 

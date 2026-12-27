@@ -97,6 +97,9 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
                 # on the machine's eselect state (an unread-news menu would
                 # shift the number keys these tests press).
                 patch("gentoo_update.news.unread_items", lambda: []),
+                # Round 13: hermetic — flatpak detection faked off; the
+                # "Update flatpak" entry would shift the number keys these tests press.
+                patch("gentoo_update.flatpak.binary_present", lambda: False),
             ]
             for p in patchers:
                 p.start()
@@ -116,8 +119,8 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
                     p.stop()
 
     async def test_headers_are_never_selected(self):
-        # 12 downs = more than the number of selectable rows: the selection
-        # wraps around and NEVER lands on a header row.
+        # 12 downs = the number of selectable rows (round 13 added the Flatpak
+        # section): the selection wraps around and NEVER lands on a header row.
         async with self._session(["down"] * 12) as (app, pilot):
             content = self._box_content(app)
             highlighted = [
@@ -127,16 +130,25 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
             for line in highlighted:
                 self.assertNotIn("- Emerge options -", line)
                 self.assertNotIn("- Other -", line)
+                self.assertNotIn("- Flatpak -", line)
 
     async def test_navigation_order_skips_headers(self):
         # Selectable order: ask, verbose, quiet, update, deep, newuse,
-        # changed_use, sudo, exclude(text), record(action), back.
+        # changed_use, sudo, exclude(text), record(action), back,
+        # auto_confirm(bool) — round 13 added the Flatpak section.
         # From the initial ask row: 1 downs → verbose, 7 downs → changed_use,
         # 8 downs → exclude row (space focuses the field), 9 downs → record
-        # row, 10 downs → back row, 11 downs → wraps to ask.
-        async with self._session(["down"] * 11 + ["space"]) as (app, pilot):
-            # 11 downs wrapped back to ask; space toggled it (default True).
+        # row, 10 downs → back row, 12 downs → wraps to ask.
+        async with self._session(["down"] * 12 + ["space"]) as (app, pilot):
+            # 12 downs wrapped back to ask; space toggled it (default True).
             self.assertFalse(app.settings["ask"])
+
+    async def test_space_toggles_the_flatpak_auto_confirm_row(self):
+        # Round 13: the new '- Flatpak -' section's toggle row is selectable;
+        # 11 downs from the first selectable row (ask) lands on it.
+        async with self._session(["down"] * 11 + ["space"]) as (app, pilot):
+            self.assertTrue(app.settings["flatpak_auto_confirm"])
+            self.assertTrue(app.settings["ask"])  # untouched
 
     async def test_space_toggles_the_first_bool_row(self):
         async with self._session(["space"]) as (app, pilot):
@@ -155,6 +167,9 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(runner, "collect_build_times", fake_collect),
                 # Round 12: hermetic — no dependence on the machine's eselect state.
                 patch("gentoo_update.news.unread_items", lambda: []),
+                # Round 13: hermetic — flatpak detection faked off; the
+                # "Update flatpak" entry would shift the number keys these tests press.
+                patch("gentoo_update.flatpak.binary_present", lambda: False),
             ]
             for p in patchers:
                 p.start()

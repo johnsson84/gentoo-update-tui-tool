@@ -5,9 +5,12 @@ command runner, error logging, finish flow). Appearance polish (step 7) is
 still to come.
 """
 
-from textual.app import App
+import threading
 
-from gentoo_update import news
+from textual.app import App
+from textual.message import Message
+
+from gentoo_update import flatpak, news
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
 from gentoo_update.menu_screen import MenuScreen
 from gentoo_update.settings import load_settings
@@ -40,6 +43,65 @@ class GentooUpdateApp(App):
         # arrives with the tree sync) and after each news read. The main menu
         # shows a dynamic 'News : N' entry only while this list is non-empty.
         self.news_items: list[news.NewsItem] = news.unread_items()
+        # Round 13: flatpak support. The ENTRY is visible whenever the binary
+        # exists (developer: showing it proves flatpak is supported, even
+        # with nothing to update); the LABEL reflects the background check
+        # state. flatpak has no dry-run, so the count check runs `flatpak
+        # update -u` with 'n' fed on stdin — in a daemon thread at startup so
+        # startup NEVER blocks (see on_mount / _check_flatpak_updates).
+        self.flatpak_present: bool = flatpak.binary_present()
+        # "No updates known" until the background check says otherwise —
+        # the graceful default (missing binary, network failure, timeout).
+        self.flatpak_updates: int = 0
+
+    class FlatpakCountChecked(Message):
+        """Posted from the background check thread back to the event loop.
+
+        post_message is Textual's thread-safe, fire-and-forget channel — it
+        returns False once the app is closing, so a daemon thread that lands
+        after shutdown is a silent no-op (no 'event loop is closed'
+        exceptions, no un-awaited-coroutine warnings).
+        """
+
+        def __init__(self, count: int) -> None:
+            super().__init__()
+            self.count = count
 
     def on_mount(self) -> None:
         self.push_screen(MenuScreen())
+        if self.flatpak_present:
+            # Round 13: background update-count check — never block startup.
+            threading.Thread(target=self._check_flatpak_updates, daemon=True).start()
+
+    def _check_flatpak_updates(self) -> None:
+        """Daemon-thread body: run the check OFF the event loop, then post
+        the result back to the loop via post_message (thread-safe)."""
+        count = flatpak.check_updates()
+        try:
+            self.post_message(self.FlatpakCountChecked(count))
+        except RuntimeError:
+            # App shutting down / loop closed — the count no longer matters.
+            pass
+
+    def on_gentoo_update_app_flatpak_count_checked(
+        self, event: "GentooUpdateApp.FlatpakCountChecked"
+    ) -> None:
+        """Event-loop side of the background check: store the count and
+        re-render every menu screen's label."""
+        self._apply_flatpak_count(event.count)
+
+    def _apply_flatpak_count(self, count: int) -> None:
+        """Event-loop side of the background check: store the count and
+        re-render every menu screen's label."""
+        self.flatpak_updates = count
+        for screen in self.screen_stack:
+            if isinstance(screen, MenuScreen):
+                screen._refresh_menu()
+
+    def refresh_flatpak_count_async(self) -> None:
+        """Round 13: re-run the flatpak count check in the background — the
+        runner calls this after a SUCCESSFUL flatpak update action so the menu
+        label refreshes (→ 'no updates available')."""
+        if not self.flatpak_present:
+            return
+        threading.Thread(target=self._check_flatpak_updates, daemon=True).start()

@@ -23,7 +23,7 @@ from pathlib import Path
 
 from textual.app import App
 
-from gentoo_update import build_times, news
+from gentoo_update import build_times, flatpak, news
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
 from gentoo_update.command_builder import (
     check_updates_commands,
@@ -237,6 +237,29 @@ def read_news_item(app: App, number: int) -> None:
                 subprocess.run(["less", str(path)])
     finally:
         path.unlink(missing_ok=True)
+
+
+def run_flatpak_update(app: App) -> None:
+    """Menu entry (round 13): the real ``flatpak update -u`` (+ ``-y`` iff
+    the settings toggle 'Auto-confirm (-y)' is on), run suspended on the real
+    terminal — the prompt, progress and the (never needed) sudo all behave
+    like a normal command line.
+
+    User scope only: ``-u`` is explicit because bare ``flatpak update``
+    defaults to SYSTEM scope on machines with system installations — that
+    would prompt for sudo, violating the "no sudo for flatpak" rule. User
+    installations need NO root, so no sudo is ever prepended here.
+
+    After a SUCCESSFUL run, the background update-count check is re-run so the
+    menu label refreshes (→ 'no updates available')."""
+    command = flatpak.update_command(app.settings)
+    error_log_path = _execute(app, [command], action="flatpak update")
+    if error_log_path is None:
+        app.refresh_flatpak_count_async()
+    # Step 6 finish flow, consistent with the other actions.
+    app.push_screen(
+        FinishScreen("Flatpak update finished.", error_log_path=error_log_path)
+    )
 
 
 def run_update_system(app: App) -> None:

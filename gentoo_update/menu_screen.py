@@ -22,9 +22,11 @@ from gentoo_update.settings_screen import SettingsScreen
 
 # Round 12: the menu is DYNAMIC. The base entries, in order; a 'news' entry
 # ('News : N', the developer's format) is inserted at POSITION 2 whenever
-# unread eselect news exists, pushing Update system/Settings/Exit down and
-# renumbering every label. Number-key bindings map to positions in the
-# CURRENT entry list (see action_select_index / the '5' binding).
+# unread eselect news exists, and round 13 adds an 'Update flatpak' entry
+# (always visible while the flatpak binary exists) directly after Update
+# system. Both push Settings/Exit down and renumber every label. Number-key
+# bindings map to positions in the CURRENT entry list (see
+# action_select_index / the '5' and '6' bindings).
 _MENU_LABELS = {
     "check": "Check updates",
     "update": "Update system",
@@ -83,6 +85,9 @@ class MenuScreen(Screen):
         # the last (Exit). Without the news entry the index is out of range
         # and the key is simply ignored (action_select_index guards it).
         Binding("5", "select_index(4)", show=False),
+        # Round 13: with the flatpak entry too (and news), the menu has SIX
+        # entries — '6' selects Exit; out-of-range presses are ignored.
+        Binding("6", "select_index(5)", show=False),
     ]
 
     def __init__(self) -> None:
@@ -124,12 +129,17 @@ class MenuScreen(Screen):
         self._refresh_eta()
 
     def _menu_kinds(self) -> list[str]:
-        """The CURRENT menu entries, in order (round 12: dynamic — the
-        'news' entry sits at position 2 only while unread news exists)."""
+        """The CURRENT menu entries, in order (round 12: dynamic — the 'news'
+        entry sits at position 2 while unread news exists; round 13: the
+        'flatpak' entry sits directly after Update system whenever the flatpak
+        binary is present, regardless of the update count)."""
         kinds = ["check"]
         if self.app.news_items:
             kinds.append("news")
-        return kinds + ["update", "settings", "exit"]
+        kinds.append("update")
+        if getattr(self.app, "flatpak_present", False):
+            kinds.append("flatpak")
+        return kinds + ["settings", "exit"]
 
     def _render_preview(self) -> str:
         """What each action will actually run, from the real command builder.
@@ -168,15 +178,27 @@ class MenuScreen(Screen):
     def _refresh_preview(self) -> None:
         self.query_one("#preview-box", Static).update(self._render_preview())
 
+    def _menu_content_width(self) -> int:
+        """Row width of the menu box: the fixed _BOX_WIDTH, widened only when
+        a label needs more room (round 13: 'Update flatpak: no updates
+        available' is longer than the classic four entries). Same formula as
+        the settings box: content + '= ' prefix + closing '='."""
+        widest = max(
+            len(f"{index + 1}. {self._menu_label(kind)}")
+            for index, kind in enumerate(self._menu_kinds())
+        )
+        return max(_BOX_WIDTH, widest + 4)
+
     def _render_menu(self) -> str:
-        border = "=" * _BOX_WIDTH
+        width = self._menu_content_width()
+        border = "=" * width
         kinds = self._menu_kinds()
         lines = [border]
         for index, kind in enumerate(kinds):
             # Labels are numbered from the CURRENT list — renumbering back
             # happens automatically when the news entry disappears.
             label = self._menu_label(kind)
-            line = f"= {index + 1}. {label}".ljust(_BOX_WIDTH - 1) + "="
+            line = f"= {index + 1}. {label}".ljust(width - 1) + "="
             if index == self._selected:
                 line = f"[reverse]{line}[/]"
             lines.append(line)
@@ -188,6 +210,14 @@ class MenuScreen(Screen):
             # Developer's format (SPEC round 12): "News : N" — the count of
             # unread items; refreshed after each read.
             return f"News : {len(self.app.news_items)}"
+        if kind == "flatpak":
+            # Developer's exact wording (SPEC round 13): the entry is ALWAYS
+            # visible while flatpak exists; the label reflects the background
+            # check state.
+            count = getattr(self.app, "flatpak_updates", 0)
+            if count > 0:
+                return f"Update flatpak: {count} available"
+            return "Update flatpak: no updates available"
         return _MENU_LABELS[kind]
 
     def _refresh_menu(self) -> None:
@@ -224,6 +254,10 @@ class MenuScreen(Screen):
         elif kind == "news":
             # Round 12: the unread-news submenu (dynamic menu entry).
             self.app.push_screen(NewsScreen())
+        elif kind == "flatpak":
+            # Round 13: the real `flatpak update -u` (+ -y when the settings
+            # toggle is on) — a single action, no submenu (unlike news).
+            runner.run_flatpak_update(self.app)
         elif kind == "check":
             runner.run_check_updates(self.app)
         elif kind == "update":

@@ -36,6 +36,9 @@ class TestMenuWiring(unittest.IsolatedAsyncioTestCase):
             # the machine's eselect state (an unread-news menu would shift the
             # number keys these tests press).
             patch("gentoo_update.news.unread_items", lambda: []),
+            # Round 13: hermetic — flatpak detection faked off; the
+            # "Update flatpak" entry would shift the number keys these tests press.
+            patch("gentoo_update.flatpak.binary_present", lambda: False),
         ):
             app = GentooUpdateApp()
             async with app.run_test() as pilot:

@@ -196,12 +196,12 @@ class HumanizeTest(unittest.TestCase):
 class FormatEtaTextTest(unittest.TestCase):
     def test_empty_update_list(self):
         self.assertEqual(
-            build_times.format_eta_text({}, []), "Next update ETA: no updates available"
+            build_times.format_eta_text({}, []), "Next emerge update ETA: no updates available"
         )
 
     def test_nothing_recorded_yet(self):
         text = build_times.format_eta_text({}, ["app-misc/foo-1.0"])
-        self.assertEqual(text, "Next update ETA: no recorded build times yet")
+        self.assertEqual(text, "Next emerge update ETA: no recorded build times yet")
 
     def test_partial_recording_shows_unknown_count(self):
         data = {"app-misc/foo": [100.0, 200.0]}
@@ -209,12 +209,12 @@ class FormatEtaTextTest(unittest.TestCase):
             data, ["app-misc/foo-1.0", "dev-lang/bar-2.0"]
         )
         # foo average 150 → "2 min"; bar unrecorded → (+1 ...).
-        self.assertEqual(text, "Next update ETA: 2 min (+1 not recorded packages)")
+        self.assertEqual(text, "Next emerge update ETA: 2 min (+1 not recorded packages)")
 
     def test_all_recorded_has_no_suffix(self):
         data = {"app-misc/foo": [3600.0], "dev-lang/bar": [60.0]}
         text = build_times.format_eta_text(data, ["app-misc/foo-1.0", "dev-lang/bar-2.0"])
-        self.assertEqual(text, "Next update ETA: 1 hour 1 min")
+        self.assertEqual(text, "Next emerge update ETA: 1 hour 1 min")
 
 
 class RealQlopAgainstFixtureTest(unittest.TestCase):

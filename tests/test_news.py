@@ -282,6 +282,9 @@ class _NewsSession:
             with (
                 patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
                 patch("gentoo_update.news.unread_items", self.unread_items),
+                # Round 13: hermetic — flatpak detection faked off; the
+                # "Update flatpak" entry would shift the number keys these tests press.
+                patch("gentoo_update.flatpak.binary_present", lambda: False),
                 patch.object(runner, "read_news_item", self.read_news_item),
             ):
                 app = GentooUpdateApp()

@@ -14,7 +14,7 @@ The idea is simple: updating Gentoo means running `emerge`, and `emerge` is perf
 = 4. Exit            =
 ======================
 
-Next update ETA: 1 hour 45 min (+3 not recorded packages)
+Next emerge update ETA: 1 hour 45 min (+3 not recorded packages)
 Current settings
 ---------------
 Check updates : sudo eix-sync && emerge -avuDN --pretend @world
@@ -30,6 +30,7 @@ When your system has unread Gentoo news, the menu grows a fifth entry — `2. Ne
 - **Check updates** — syncs the repository tree, then runs `emerge --pretend` so you see exactly what would change. Afterwards you get a summary of what can be updated and an ETA for the real update.
 - **eselect news** — unread news items get their own menu entry (`News : N`) whenever there are any. The submenu lists them with eselect's own numbering; selecting one runs `eselect news read` (under sudo when needed) and shows the item in `less`. Reading the last unread item makes the entry disappear. News is checked at startup and after every check-updates run — news arrives with the tree sync.
 - **Update system** — runs the real update, wrapped in `time`, and tells you how long it took when it finishes.
+- **Update flatpak** — when the `flatpak` binary exists, the menu shows `Update flatpak: N available` (or `no updates available`). The entry is always visible when flatpak is installed — it proves flatpak is supported, even with nothing to update. Selecting it runs the real `flatpak update -u` on your terminal.
 - **Settings-driven commands** — every emerge flag is a checkbox; the app assembles the command from them. Short forms are used in the display (`-avuDN`), unambiguous long forms are what actually run.
 - **Exclude packages** — a comma-separated field; whatever you put there is passed to emerge as `--exclude`.
 - **Build-time tracking** — after every successful update, the app records how long each package took to merge (via `qlop`) and keeps the last 5 measurements per package in `build_times.json`. The ETA is the sum of per-package averages, so one weird measurement can't ruin your estimate.
@@ -60,7 +61,7 @@ That's it. The launcher script works from any directory. If the virtualenv ever 
 
 ## Using it
 
-Navigate with the arrow keys or the number keys (1–4, or 1–5 when the `News` entry is present). In the settings screen, space toggles a checkbox, Enter activates a row, Escape goes back.
+Navigate with the arrow keys or the number keys (1–4, plus one more when the `News` entry appears, plus the `Update flatpak` entry when flatpak is installed — the number keys always map to the menu as it is on screen). In the settings screen, space toggles a checkbox, Enter activates a row, Escape goes back.
 
 When you pick **Check updates** or **Update system**, the app suspends itself and the command runs directly on your terminal — so emerge's own prompts, colors and progress behave exactly like a normal command line, and you can scroll back through the output. When it's done, the app offers to return to the menu or exit.
 
@@ -78,8 +79,13 @@ When you pick **Check updates** or **Update system**, the app suspends itself an
 | Sudo | prepend `sudo` where privileges are needed (ignored when running as root) |
 | Exclude packages | comma-separated list passed to emerge as `--exclude` |
 | Record build times (qlop) | one-off: imports your existing emerge.log history into `build_times.json` — handy when starting fresh on a machine that already has history |
+| Auto-confirm (-y) (flatpak) | when on, appends `-y` to the flatpak update so it never asks; off by default, so you answer the Y/n prompt yourself |
 
 Verbose and Quiet are not opposites: with both enabled you get rich information before the compile phase and a condensed view during it. That combination is a deliberate default-friendly choice.
+
+### Flatpak
+
+If `flatpak` is on your PATH, the main menu grows an `Update flatpak` entry right after `Update system`. It works on your **user installations only** — the app always passes `-u` explicitly, so it never touches system-scope installations and never needs sudo, no matter what. The label tells you what's waiting: `Update flatpak: N available` when the background check at startup finds updates, `Update flatpak: no updates available` when there's nothing to do. The entry stays visible whenever flatpak exists, updates or not. Selecting it runs the real `flatpak update -u` on your terminal; by default you answer its Y/n prompt yourself, or flip on the **Auto-confirm (-y)** setting (default off) to let it proceed without asking.
 
 ### News
 

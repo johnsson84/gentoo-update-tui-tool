@@ -70,6 +70,9 @@ class PreviewUiTest(unittest.IsolatedAsyncioTestCase):
                 # on the machine's eselect state (an unread-news menu would
                 # shift the number keys these tests press).
                 patch("gentoo_update.news.unread_items", lambda: []),
+                # Round 13: hermetic — flatpak detection faked off; the
+                # "Update flatpak" entry would shift the number keys these tests press.
+                patch("gentoo_update.flatpak.binary_present", lambda: False),
             ]
             for p in patchers:
                 p.start()
@@ -144,6 +147,9 @@ async def _menu_app():
             patch.object(runner, "eix_sync_available", lambda: True),
             # Round 12: hermetic — no dependence on the machine's eselect state.
             patch("gentoo_update.news.unread_items", lambda: []),
+            # Round 13: hermetic — flatpak detection faked off; the
+            # "Update flatpak" entry would shift the number keys these tests press.
+            patch("gentoo_update.flatpak.binary_present", lambda: False),
         ]
         for p in patchers:
             p.start()
@@ -222,6 +228,9 @@ class CenteringTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(runner, "eix_sync_available", lambda: True),
                 # Round 12: hermetic — no dependence on the machine's eselect state.
                 patch("gentoo_update.news.unread_items", lambda: []),
+                # Round 13: hermetic — flatpak detection faked off; the
+                # "Update flatpak" entry would shift the number keys these tests press.
+                patch("gentoo_update.flatpak.binary_present", lambda: False),
             ]
             for p in patchers:
                 p.start()

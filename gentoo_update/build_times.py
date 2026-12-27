@@ -32,7 +32,7 @@ BUILD_TIMES_PATH = Path(__file__).resolve().parent.parent / "build_times.json"
 MAX_TIMES = 5
 
 #: Default ETA text on the main screen (no check-updates run yet this session).
-DEFAULT_ETA_TEXT = "Next update ETA: run check updates"
+DEFAULT_ETA_TEXT = "Next emerge update ETA: run check updates"
 
 #: Separator/header shown inside the preview block on both screens (round 10,
 #: manager interpretation of the developer's mockup — see SPEC).
@@ -239,18 +239,18 @@ def humanize_duration(seconds: float) -> str:
 def format_eta_text(data: dict[str, list[float]], atoms: list[str]) -> str:
     """The main-screen ETA line for a check-updates run's update list.
 
-    - Empty update list: "Next update ETA: no updates available"
-    - No package has recorded times yet: "Next update ETA: no recorded build
+    - Empty update list: "Next emerge update ETA: no updates available"
+    - No package has recorded times yet: "Next emerge update ETA: no recorded build
       times yet" (the "(+N not recorded)" suffix would be 100% redundant)
-    - Otherwise: "Next update ETA: <humanized total>" plus
+    - Otherwise: "Next emerge update ETA: <humanized total>" plus
       " (+N not recorded packages)" when some packages have no entry.
     """
     if not atoms:
-        return "Next update ETA: no updates available"
+        return "Next emerge update ETA: no updates available"
     total, recorded, unknown = estimate_totals(data, atoms)
     if recorded == 0:
-        return "Next update ETA: no recorded build times yet"
-    text = f"Next update ETA: {humanize_duration(total)}"
+        return "Next emerge update ETA: no recorded build times yet"
+    text = f"Next emerge update ETA: {humanize_duration(total)}"
     if unknown:
         text += f" (+{unknown} not recorded packages)"
     return text

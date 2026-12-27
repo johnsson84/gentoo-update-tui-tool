@@ -226,6 +226,27 @@ Options:
 - **Markup-escape order bug (developer-reported, same day):** the news box applied `escape()` AFTER wrapping the selected row in `[reverse]...[/]` tags, escaping the tags themselves — the screen showed literal `[reverse]`/`[/]` text. Fix: escape the row CONTENT first, then wrap the escaped line in the selection tags (the settings screen's order). Regression test renders the box through a Rich Console and asserts no literal tags in the plain text.
 - Tests: 160 (was 158).
 
+## Developer decisions 2026-12-27 (round 13) — flatpak support
+
+- **Menu entry `Update flatpaks`:** position after "Update system" (developer-approved). ALWAYS visible whenever the flatpak binary exists (developer: showing the entry proves flatpak is supported, even with nothing to update). Hidden only when flatpak is missing (shutil.which — same graceful philosophy as eix/news). Label reflects check state (developer's exact wording): `Update flatpak: N available` when the background check finds N updates; `Update flatpak: no updates available` when N == 0. Number-key mapping follows the existing dynamic-menu pattern (news entry may also be present → up to 6 entries).
+- **Update-count check (detection):** flatpak has NO dry-run. Check = run `flatpak update -u` with `n` fed on stdin (cancel at the prompt), parse stdout: count lines matching the numbered-list pattern (`^\s*\d+\.`); "Nothing to do." / empty → 0. NEVER uses `-y` during the check. Runs in a background daemon thread at startup so app startup never blocks; the menu label updates when the check finishes. Graceful: flatpak missing, network failure, non-zero exit → treated as "no updates known", no crash, no error log noise (best-effort, same as news detection).
+- **Scope: user only, `-u` explicit.** Developer said he normally runs bare `flatpak update`; verified empirically that bare == `-u` on his system (identical output: "Proceed with these changes to the user installation?"). App uses `-u` explicitly because bare defaults to SYSTEM scope — on a machine with system installations it would prompt for sudo, violating the "no sudo for flatpak" rule. `-u` guarantees user scope everywhere; zero downside.
+- **Running the update:** the entry runs the real `flatpak update -u` (plus `-y` iff the settings toggle is on) via the existing suspend/resume runner (real terminal — the prompt, progress and sudo never needed). After a SUCCESSFUL flatpak update run, re-run the background check so the count/label refreshes (→ "no updates available").
+- **Settings:** new third box section `- Flatpak -` with one toggle row `Auto-confirm (-y)` — when ON, `-y` is added to the real update command; when OFF (DEFAULT), the user answers the Y/n prompt themselves. Toggle persists via the existing settings JSON mechanism.
+- **ETA rename:** the main-menu ETA line text becomes `Next emerge update ETA: …` (was "Next update ETA") — it stays Portage-only, flatpaks are NOT included (developer-approved). Update tests referencing the old string.
+- **Docs:** README.md gains a flatpak section after implementation; version bump to 1.2 only when the developer declares it.
+
+## Implementation notes: round 13 (2026-12-27)
+
+- **New module `gentoo_update/flatpak.py`** (mirrors news.py): pure parsing + graceful detection. `binary_present()` = shutil.which('flatpak'); `count_updates_from_output(text)` counts lines matching `^\s*\d+\.` (single- and double-digit numbering; the Op column is irrelevant — every numbered row counts; "Nothing to do."/empty/error → 0); `check_updates()` runs `flatpak update -u` with a single `n` on stdin (capture_output, text, timeout=120 s), IGNORES the exit code (flatpak exit codes untrustworthy — the round-12 eselect lesson) and swallows ALL exceptions → 0. The check NEVER uses `-y`.
+- **Background startup check (`app.py`):** when the binary exists, `on_mount` spawns a daemon thread running the check; the result travels back via a Textual `Message` + `post_message` (thread-safe, fire-and-forget — returns False once the app is closing, so a thread landing after shutdown is a silent no-op: no 'event loop is closed' tracebacks, no un-awaited-coroutine warnings). The handler stores the count and re-renders every MenuScreen. The runner calls `app.refresh_flatpak_count_async()` after a SUCCESSFUL flatpak update so the label refreshes (→ 'no updates available').
+- **Dynamic menu:** `MenuScreen._menu_kinds()` inserts the flatpak entry directly after 'Update system' whenever `app.flatpak_present` (entry visible REGARDLESS of count — developer: it proves flatpak support; hidden only when the binary is missing). Label: `Update flatpak: N available` / `Update flatpak: no updates available` (developer's exact wording, singular 'flatpak'). Static number-key Bindings extended with "6"; presses map to POSITIONS in the current entry list (same guard pattern as round 12's news entry): with news+flatpak the order is check(1), news(2), update(3), flatpak(4), settings(5), exit(6); '6' is ignored when fewer entries are present. INTERPRETATION (confirm): the box content width grows to fit the longer flatpak label (`_menu_content_width` = max(classic 22-col width, widest row + 4)) so centering is preserved — the classic width is kept when all labels fit.
+- **Action:** selecting the entry runs the real `flatpak update -u` (+ `-y` iff the settings toggle is on) via the existing suspend/resume runner — user scope, NO sudo ever. Failed runs go through the existing `_execute` error-logging path; success shows `FinishScreen("Flatpak update finished.")` like the other actions (INTERPRETATION: for consistency — confirm).
+- **Settings:** third section header `- Flatpak -` + one toggle row `Auto-confirm (-y)` (`flatpak_auto_confirm`, DEFAULT OFF, persisted via the existing JSON mechanism; missing key in old files → default False). INTERPRETATION (confirm): the section was appended AFTER '- Other -', so 'Go back to main menu' is no longer the last row.
+- **ETA rename:** `build_times.DEFAULT_ETA_TEXT` → `Next emerge update ETA: …` (stays Portage-only; flatpaks not included). Tests updated.
+- **Hermetic tests:** flatpak EXISTS on the dev machine, so every app-level test file patches `gentoo_update.flatpak.binary_present` → False (same pattern as the news patches — otherwise the new entry shifts the number keys those tests press). New `tests/test_flatpak.py` (28 tests): parser (developer's real excerpt verbatim → 4; programmatic full 16-line list → 16; "Nothing to do."/empty/error → 0), check command shape (`flatpak update -u`, `n` on stdin, no `-y`, exit code ignored, FileNotFoundError/TimeoutExpired/PermissionError → 0), `update_command` ±`-y`, binary detection, menu visibility + both label states + background-thread landing, six-entry number-key mapping with news+flatpak, settings default/persistence (old config without the key), ETA rename. Tests: 189 (was 160).
+- NOTE on the brief's fixture: the pasted real output shows only 4 numbered rows (1, 2, 5, 16) while the parenthetical says the real list had 16 — the excerpt is kept verbatim (count 4) AND a programmatic 16-row fixture asserts count 16.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).
@@ -235,16 +256,18 @@ Options:
 
 Settings are saved in the program folder as `settings.json` (plain JSON, written/read with Python's built-in `json` module — no extra dependency). Chosen over TOML because JSON needs nothing beyond the standard library and is widely familiar. Created on first run with sensible defaults if missing.
 
-Implemented schema (current as of round 6), saved on every change:
+Implemented schema (current as of round 13), saved on every change:
 ```json
 {
   "ask": true, "verbose": true, "quiet": false,
   "update": true, "deep": true, "newuse": true,
   "changed_use": false,
   "exclude_packages": "",
-  "sudo": true
+  "sudo": true,
+  "flatpak_auto_confirm": false
 }
 ```
+('Record build times (qlop)' is an action row, not a persisted setting — no key.)
 (Removed keys handled gracefully: `sync_method` in round 5, `oneshot` in round 6 — stale files containing them load fine and the keys drop out on next save.)
 Defaults (developer-confirmed 2026-12-26): ask/verbose/update/deep/newuse ON, quiet OFF, changed_use OFF — i.e. the default emerge invocation matches `-avuDN`. `sudo` on (harmless when running as root — step 4 ignores it then). The former `sync_method` key was removed in round 5 (auto-detection replaced it); stale files containing it are handled gracefully and the key drops out on next save. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing.
 
