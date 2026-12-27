@@ -114,6 +114,10 @@ All of them live in the program folder and are safe to delete — the app recrea
 
 ## Version
 
+**v1.2** — 2026-12-28
+
+New in v1.2: flatpak support — an `Update flatpak` menu entry (user scope only, never sudo, always visible when flatpak is installed), a background update-count check at startup, and an Auto-confirm (`-y`) setting. The ETA line was renamed to "Next emerge update ETA" to make clear it covers Portage only. The main menu also gets a big ASCII-art title, which gracefully becomes a plain text line on narrow windows.
+
 **v1.1** — 2026-12-27
 
 New in v1.1: eselect news integration — a dynamic `News : N` menu entry when unread news exists, with an in-app reader (eselect's own numbering, sudo-backed `eselect news read`, shown through `less`). Also fixes two bugs found while testing: the News menu not appearing (eselect's misleading exit code) and literal `[reverse]` tags showing on the selected news row.
