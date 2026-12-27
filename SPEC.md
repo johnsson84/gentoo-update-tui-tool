@@ -181,6 +181,18 @@ Options:
 - **"Current settings" header:** added inside the preview block on BOTH screens (`command_builder.format_preview_block`: header + dashed rule of the same length) — manager interpretation of the mockup, confirm with developer.
 - Tests: 131 (was 84) — storage/trim/corrupt, qlop-output parsing, qlop command shape + sudo rules, atom→key normalization, estimation, humanize, ETA text cases, settings sections navigation/placement, ETA flow (set/reset/failed), preview header, and two tests running the REAL qlop binary against a synthetic fixture log (skipped when qlop is absent).
 
+## Developer decisions 2026-12-27 (round 11)
+
+- Main menu ETA line must LOOK LIKE the preview block and share its LEFT EDGE (same left-aligned column, same styling). It is no longer a separate visually distinct box.
+- Settings screen exclude field: the field row must have '=' borders on BOTH sides like the other box rows so the box looks whole (currently the field breaks the box edge).
+- Developer confirmed round 10 behavior works: manual qlop import filled build_times.json; ETA estimate reasonable (ffmpeg avg ~71.5s estimated vs 1m42s actual — difference is sync/resolution overhead, expected); "no updates available" ETA text after a successful update accepted as correct.
+
+## Implementation notes: round 11 (2026-12-27)
+
+- **Main-menu ETA line:** now plain text — the '='-bordered box is gone. It shares the preview block's LEFT EDGE by layout: `#eta-box` and `#preview-box` live in ONE `Center`, and Textual's group alignment puts both shrink-to-fit children at the group's left edge, so the ETA line and the preview lines start at the same on-screen column. The `#eta-box` id is kept (tests query it). All ETA text logic (default/check/empty cases, `app.eta_text`, runner set/reset) is unchanged.
+- **Settings exclude field row:** the Input now uses Textual's built-in borderless/compact style (`compact=True`: no border, height 1). The field row is a `Horizontal` `#exclude-row` — width equal to the box widget width (`_BOX_WIDTH + 2`, a constant at runtime since row texts have fixed length), `padding: 0 1` — flanked by "=" Statics. The flanking '=' therefore land in exactly the box's '=' columns, so the settings box reads as ONE continuous bordered column through the field. Focus/typing behavior is unchanged (the Input widget itself is untouched; only its decoration).
+- **Verification:** headless geometry tests on the rendered SVG screenshot assert (a) the ETA line's on-screen column equals the preview block's on the main screen, and (b) every settings-box row — including the field row — carries '=' at the same left and right on-screen columns. Tests: 134 (was 131). This commit also includes the developer's uncommitted round-11 decisions section above.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).

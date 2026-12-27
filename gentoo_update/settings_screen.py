@@ -13,13 +13,31 @@ gentoo_update.settings).
 from rich.markup import escape
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Center, Vertical
+from textual.containers import Center, Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import Input, Static
 
 from gentoo_update import runner
 from gentoo_update.command_builder import build_preview_lines, format_preview_block
 from gentoo_update.settings import save_settings
+
+
+def _format_row_text(kind: str, key: str | None, label: str, settings: dict) -> str:
+    """Plain display text of a settings row, WITHOUT box decoration.
+
+    Module-level so the box width can be computed at import time (below) —
+    the row texts have fixed length at runtime (checkbox marks "[x]"/"[ ]"
+    are both 3 chars), so the settings box geometry is a constant.
+    """
+    if kind == "bool":
+        mark = "[x]" if settings.get(key) else "[ ]"
+        return f"{mark} {label}"
+    if kind == "header":
+        # Section header: rendered with the box decoration but never
+        # selectable/highlighted (navigation skips it).
+        return label
+    return f"    {label}"  # text/action/back rows: aligned, no marker
+
 
 # Row definitions: (kind, settings key, label). Kinds:
 #   "header" — non-selectable section header row (navigation skips it)
@@ -43,6 +61,15 @@ ROWS = [
     ("action", None, "Record build times (qlop)"),
     ("back", None, "Go back to main menu"),
 ]
+
+# Content width of the settings box (row texts + the "= " prefix and the
+# closing "="). Round 11: the exclude field row must match this width exactly
+# so the box reads as ONE continuous '='-bordered column through the field.
+_BOX_WIDTH = max(len(_format_row_text(*row, {})) for row in ROWS) + 4
+# Widget width of the box Statics = content + padding: 0 1 (one column each
+# side). #exclude-row matches this so its '=' flanks land in the box's '='
+# columns.
+_BOX_WIDGET_WIDTH = _BOX_WIDTH + 2
 
 
 class ExcludeInput(Input):
@@ -88,41 +115,61 @@ class SettingsScreen(Screen):
         Binding("escape", "go_back", show=False),
     ]
 
-    CSS = """
+    # f-string: {_BOX_WIDGET_WIDTH} interpolates the constant box width so
+    # the exclude field row matches the box Statics exactly.
+    CSS = f"""
     /* Shrink-to-content so the Screen's align: center middle (app CSS)
        can centre the whole block; a 1fr wrapper would fill the screen
        and pin everything to the top-left. */
-    #settings-wrap {
+    #settings-wrap {{
         width: auto;
         height: auto;
-    }
+    }}
 
     /* Round 10: the box is rendered as TWO Statics (top section above the
-       exclude Input, bottom section below it) sharing one width, so the
-       column stays uniform: header/rows, the Input, then "- Other -" rows. */
+       exclude field row, bottom section below it) sharing one width, so the
+       column stays uniform: header/rows, the field row, then "- Other -"
+       rows. */
     #settings-box,
-    #settings-box-bottom {
+    #settings-box-bottom {{
         width: auto;
         height: auto;
         padding: 0 1;
-    }
+    }}
 
-    /* 100% of the shrink-to-content wrapper, so both box halves and the
-       input form one uniform column that the Screen centres as a whole. */
-    #exclude-input {
-        width: 100%;
-    }
+    /* Round 11 (developer): the exclude field row must carry '=' borders on
+       BOTH sides like the other box rows, so the box reads as one continuous
+       bordered column. The Input itself goes borderless (compact=True) and
+       is flanked by "=" Statics inside this Horizontal row. The row width
+       matches the box widget width (content width + 1 padding column each
+       side), and the row's own padding: 0 1 puts the flanking '=' exactly
+       in the box's '=' columns. */
+    #exclude-row {{
+        width: {_BOX_WIDGET_WIDTH};
+        height: 1;
+        padding: 0 1;
+    }}
+
+    #exclude-row > Static {{
+        width: 1;
+        height: 1;
+    }}
+
+    /* The field fills the row between the '=' flanks. */
+    #exclude-input {{
+        width: 1fr;
+    }}
 
     /* Round 6 live preview, round 8: the preview block lives OUTSIDE the
        shrink-to-content settings column (its own single-child Center on the
        screen), width: auto shrink-wraps the longest line so nothing wraps —
        it looks exactly like the main-menu preview: one left-aligned block,
        centered as a whole in the console. */
-    #preview-box {
+    #preview-box {{
         width: auto;
         height: auto;
         margin-top: 1;
-    }
+    }}
     """
 
     def __init__(self, settings: dict) -> None:
@@ -137,17 +184,23 @@ class SettingsScreen(Screen):
 
     def compose(self) -> ComposeResult:
         # Round 8: each centered block gets its OWN single-child Center.
-        # Round 10: the settings column is split around the exclude Input so
-        # the field renders directly under its row (inside the column), and
-        # the detached "Exclude packages:" label is gone.
+        # Round 10: the settings column is split around the exclude field row
+        # so the field renders directly under its row (inside the column),
+        # and the detached "Exclude packages:" label is gone.
+        # Round 11: the field row is a Horizontal with '=' flanks matching the
+        # box rows, so the box reads as one continuous bordered column.
         with Center():
             with Vertical(id="settings-wrap"):
                 yield Static(self._render_top(), id="settings-box")
-                yield ExcludeInput(
-                    placeholder="comma-separated, e.g.: firefox, gcc",
-                    id="exclude-input",
-                    value=str(self._settings.get("exclude_packages", "")),
-                )
+                with Horizontal(id="exclude-row"):
+                    yield Static("=", id="exclude-border-left")
+                    yield ExcludeInput(
+                        placeholder="comma-separated, e.g.: firefox, gcc",
+                        id="exclude-input",
+                        value=str(self._settings.get("exclude_packages", "")),
+                        compact=True,
+                    )
+                    yield Static("=", id="exclude-border-right")
                 yield Static(self._render_bottom(), id="settings-box-bottom")
         with Center():
             yield Static(self._render_preview(), id="preview-box")
@@ -178,14 +231,7 @@ class SettingsScreen(Screen):
     # -- rendering ---------------------------------------------------------
 
     def _row_text(self, kind: str, key: str | None, label: str) -> str:
-        if kind == "bool":
-            mark = "[x]" if self._settings[key] else "[ ]"
-            return f"{mark} {label}"
-        if kind == "header":
-            # Section header: rendered with the box decoration but never
-            # selectable/highlighted (navigation skips it).
-            return label
-        return f"    {label}"  # text/action/back rows: aligned, no marker
+        return _format_row_text(kind, key, label, self._settings)
 
     def _render_rows(self, indices: list[int], width: int, *, top: bool, bottom: bool) -> str:
         lines: list[str] = []
@@ -206,7 +252,9 @@ class SettingsScreen(Screen):
         return "\n".join(lines)
 
     def _box_width(self) -> int:
-        return max(len(self._row_text(*row)) for row in ROWS) + 4
+        # Constant at runtime (see _BOX_WIDTH): the box widget is 2 columns
+        # wider than the content (padding: 0 1) — #exclude-row matches that.
+        return _BOX_WIDTH
 
     def _render_top(self) -> str:
         """Top box half: everything up to and including the exclude row."""

@@ -1,13 +1,18 @@
-"""Headless UI tests for the round-10 ETA box and preview-block header.
+"""Headless UI tests for the ETA line and preview-block header.
 
 The ETA line lives on the App (``app.eta_text``); the runner sets it after
 check-updates and resets it after a successful update-system run. Command
 execution is stubbed everywhere — no real emerge/sync/qlop/sudo is started.
 
+Round 11 (developer): the ETA line must look like the preview block and share
+its LEFT EDGE — plain text, no separate '='-bordered box (EtaAlignmentTest).
+
 Run from the project root with:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
+import html
+import re
 import sys
 import tempfile
 import unittest
@@ -27,6 +32,24 @@ from textual.widgets import Static  # noqa: E402
 
 def _static_content(widget: Static) -> str:
     return str(getattr(widget, "_Static__content", ""))
+
+
+def _svg_text_items(app) -> list[tuple[float, str]]:
+    """Rendered text lines from the headless SVG screenshot.
+
+    Returns (column, text) pairs, where column is the horizontal start of the
+    text in terminal columns — used to verify on-screen alignment (round 11:
+    the ETA line must share the preview block's left column).
+    """
+    svg = app.export_screenshot()
+    viewBox = re.search(r'viewBox="0 0 ([\d.]+) [\d.]+"', svg)
+    assert viewBox is not None
+    cell = float(viewBox.group(1)) / app.size.width
+    items = []
+    for match in re.finditer(r'<text[^>]*\bx="([\d.]+)"[^>]*>(.*?)</text>', svg, re.S):
+        content = html.unescape(re.sub(r"<[^>]+>", "", match.group(2)))
+        items.append((float(match.group(1)) / cell, content.replace("\xa0", " ")))
+    return items
 
 
 @asynccontextmanager
@@ -126,6 +149,38 @@ class EtaBoxTest(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
             # Failed run: no reset, no recording (developer point 4).
             self.assertEqual(app.eta_text, "Next update ETA: 2 min (+1 not recorded packages)")
+
+
+class EtaAlignmentTest(unittest.IsolatedAsyncioTestCase):
+    """Round 11 (developer): the ETA line reads as part of the preview
+    block's visual family — same left-aligned column, plain text, not a
+    separately-bordered box."""
+
+    async def test_eta_line_shares_the_preview_block_left_edge(self):
+        async with _app_session() as (app, pilot):
+            items = _svg_text_items(app)
+            eta_cols = {
+                column for column, content in items if "Next update ETA" in content
+            }
+            preview_cols = {
+                column
+                for column, content in items
+                if "Check updates :" in content or "Update system:" in content
+            }
+            # The ETA line renders exactly once, at the SAME on-screen column
+            # as the preview block's lines (the developer's acceptance
+            # criterion: shared left edge).
+            self.assertEqual(len(eta_cols), 1)
+            self.assertEqual(len(preview_cols), 1)
+            self.assertEqual(eta_cols, preview_cols)
+
+    async def test_eta_line_is_plain_text_not_a_bordered_box(self):
+        # Round 11: no '=' borders around the ETA line any more — the content
+        # is exactly the app's ETA text (the box styling is gone).
+        async with _app_session() as (app, pilot):
+            content = _static_content(app.screen.query_one("#eta-box"))
+            self.assertNotIn("=", content)
+            self.assertEqual(content, build_times.DEFAULT_ETA_TEXT)
 
 
 class PreviewHeaderTest(unittest.IsolatedAsyncioTestCase):

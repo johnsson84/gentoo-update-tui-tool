@@ -47,8 +47,11 @@ class MenuScreen(Screen):
         padding: 0 1;
     }
 
-    /* Round 10: the ETA box sits between the menu box and the preview block,
-       styled exactly like the menu box (shrink-to-fit, own Center). */
+    /* Round 11 (developer): the ETA line sits between the menu box and the
+       preview block and reads as part of the preview's visual family — plain
+       text, same shrink-to-fit styling, sharing the preview block's LEFT EDGE
+       (both Statics live in ONE Center, so they start at the same column).
+       It is no longer a separately-bordered '=' box. */
     #eta-box {
         width: auto;
         height: auto;
@@ -78,11 +81,15 @@ class MenuScreen(Screen):
         # individually — so a container holding more than one widget can only
         # center them as a block. One Center per block is the reliable way to
         # center each block independently (verified headlessly in the tests).
+        #
+        # Round 11: the ETA line and the preview block share ONE Center —
+        # both shrink-to-fit Statics then start at the group's left edge, so
+        # the ETA line shares the preview block's left column exactly
+        # (verified headlessly: same x for both widgets).
         with Center():
             yield Static(self._render_menu(), id="menu-box")
         with Center():
             yield Static(self._render_eta(), id="eta-box")
-        with Center():
             yield Static(self._render_preview(), id="preview-box")
 
     def on_mount(self) -> None:
@@ -115,18 +122,17 @@ class MenuScreen(Screen):
         return "\n".join(escape(line) for line in lines)
 
     def _render_eta(self) -> str:
-        """Round 10: the ETA box — menu-box styling, single content line.
+        """Round 11: the ETA line — plain text, same family as the preview.
 
-        The text itself lives on the App (``app.eta_text``); the runner sets
-        it after check-updates (real estimate) and resets it after a
-        successful update-system run. Rendered like a menu box: "=" borders
-        around the line, shrink-to-fit width.
+        The developer: the ETA line must look like the preview block and share
+        its left edge — no longer a separate "="-bordered box. The text itself
+        lives on the App (``app.eta_text``); the runner sets it after
+        check-updates (real estimate) and resets it after a successful
+        update-system run. Left-edge sharing comes from the layout: this
+        Static sits in the SAME Center as #preview-box (see compose), so both
+        shrink-to-fit widgets start at the group's left edge.
         """
-        text = escape(getattr(self.app, "eta_text", ""))
-        width = len(text) + 4
-        border = "=" * width
-        line = f"= {text}".ljust(width - 1) + "="
-        return "\n".join([border, line, border])
+        return escape(getattr(self.app, "eta_text", ""))
 
     def _refresh_eta(self) -> None:
         self.query_one("#eta-box", Static).update(self._render_eta())
