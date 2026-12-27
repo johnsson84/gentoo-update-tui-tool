@@ -38,13 +38,30 @@ _MENU_LABELS = {
 _BOX_WIDTH = 22
 
 
+# Round 16 (developer): the main-menu title is the developer-supplied
+# 6-line ASCII-art block reading 'Gentoo Update Tool', embedded VERBATIM
+# as a raw triple-quoted string (the art contains backslashes; r""" keeps
+# them literal — no escaping games, and tests/test_menu_title.py checks the
+# constant byte-for-byte against an inlined expected copy). The art's own
+# leading spaces keep the letter shapes intact; widest line: 96 columns.
+# Single source of truth: swapping the title style later = replacing this
+# constant.
+TITLE_ART = r"""   ______           __                  __  __          __      __          ______            __
+  / ____/__  ____  / /_____  ____      / / / /___  ____/ /___ _/ /____     /_  __/___  ____  / /
+ / / __/ _ \/ __ \/ __/ __ \/ __ \    / / / / __ \/ __  / __ `/ __/ _ \     / / / __ \/ __ \/ /
+/ /_/ /  __/ / / / /_/ /_/ / /_/ /   / /_/ / /_/ / /_/ / /_/ / /_/  __/    / / / /_/ / /_/ /
+\____/\___/_/ /_/\__/\____/\____/    \____/ .___/\__,_/\__,_/\__/\___/    /_/  \____/\____/_/
+                                         /_/"""
+
+
 class MenuScreen(Screen):
     """Main menu: arrow keys to move, Enter/number key to select."""
 
     CSS = """
     /* Round 15 (developer): the app's name above the menu box — centered,
-       bold, NOT selectable (a plain Static: not focusable, and the number-key
+       NOT selectable (a plain Static: not focusable, and the number-key
        bindings map to _menu_kinds() positions, which it never touches).
+       Round 16: the content is the 6-line ASCII-art TITLE_ART constant.
        Its own single-child Center, same as every other block. */
     #title-box {
         width: auto;
@@ -117,7 +134,7 @@ class MenuScreen(Screen):
         # the ETA line shares the preview block's left column exactly
         # (verified headlessly: same x for both widgets).
         with Center():
-            yield Static("[bold]Gentoo update tool[/bold]", id="title-box")
+            yield Static(TITLE_ART, id="title-box")
         with Center():
             yield Static(self._render_menu(), id="menu-box")
         with Center():
