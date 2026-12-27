@@ -92,8 +92,17 @@ def unread_items() -> list[NewsItem]:
     """Run ``eselect news list`` and return the UNREAD items.
 
     Needs NO sudo (world-readable state files). Graceful by design: eselect
-    missing (OSError) or a non-zero exit simply yields no items — the news
-    menu item then stays hidden, exactly like the eix fallback.
+    missing (OSError) simply yields no items — the news menu item then stays
+    hidden, exactly like the eix fallback.
+
+    The EXIT CODE IS DELIBERATELY IGNORED (bug fix, developer-tested round 12):
+    eselect's news module ends do_list with
+    ``[[ ${n} -eq 0 ]] && ... write_kv_list_entry ...`` — a function's exit
+    status is its last command's, so ``eselect news list`` exits 1 exactly
+    WHEN NEWS ITEMS EXIST (and 0 when there are none). Gating on the exit
+    code therefore hid the News menu whenever there was news to read.
+    STDOUT is the source of truth: the parser only matches '[n]' entry lines,
+    so error output without entries still yields [] gracefully.
     """
     try:
         proc = subprocess.run(
@@ -104,7 +113,5 @@ def unread_items() -> list[NewsItem]:
             errors="replace",
         )
     except (OSError, subprocess.SubprocessError):
-        return []
-    if proc.returncode != 0:
         return []
     return [item for item in parse_news_list(proc.stdout) if item.unread]

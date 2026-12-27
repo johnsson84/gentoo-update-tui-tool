@@ -136,11 +136,24 @@ class UnreadItemsTest(unittest.TestCase):
 
         self.assertEqual(self._run_with_subprocess(fake_run), [])
 
-    def test_failing_eselect_is_graceful(self):
+    def test_failing_eselect_without_output_is_graceful(self):
         def fake_run(command, **kwargs):
             return self._Proc(1)
 
         self.assertEqual(self._run_with_subprocess(fake_run), [])
+
+    def test_eselect_exit_code_is_ignored_when_items_exist(self):
+        # REAL-WORLD QUIRK (developer hit this in round 12): eselect's news
+        # module ends do_list with `[[ ${n} -eq 0 ]] && ...`, and a function's
+        # exit status is its LAST command's — so `eselect news list` exits 1
+        # exactly WHEN news items exist. Detection must therefore key on
+        # STDOUT, never the exit code, or the News menu hides when there is
+        # news to read.
+        def fake_run(command, **kwargs):
+            return self._Proc(1, SPARSE_LIST_OUTPUT)
+
+        items = self._run_with_subprocess(fake_run)
+        self.assertEqual([item.number for item in items], [21, 26, 33])
 
     def test_only_unread_items_are_returned(self):
         def fake_run(command, **kwargs):
