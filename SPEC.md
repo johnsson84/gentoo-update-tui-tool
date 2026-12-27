@@ -152,10 +152,39 @@ Options:
 - The displayed "Update system:" preview line must NOT show the shell `time` wrapper — developer: it is not essential for the user to see. DISPLAY-ONLY: `update_system_command` keeps returning the real `time ...` string and the runner executes it unchanged (the `time` keyword and the app-measured finish-screen duration are untouched).
 - Implementation: `build_preview_lines` strips a leading `time ` from the formatted update-system line at the display layer only. Tests assert the displayed line has no `time` while the executed string still does.
 
+## Developer decisions 2026-12-27 (round 10) — build-time tracking ACTIVATED
+
+- **Storage:** ONE file `build_times.json` in the program folder (next to settings.json, gitignored): `{"category/package": [seconds, ...]}` — an array of the LAST 5 recorded merge times per package (oldest dropped). Keys are `category/package` (no version) so entries stay general across versions. JSON, same style as settings.json; corrupt/missing file degrades gracefully to empty.
+- **Per-package estimate = AVERAGE** of the stored times (developer: the array exists so one bad measurement can't distort the estimate).
+- **Automatic recording:** after an update-system run that COMPLETED SUCCESSFULLY (before the finish flow), the app collects that update's per-package merge times via qlop and appends them to the arrays. Only on success — a failed update's partial times must not pollute the data (developer point 4).
+- **Manual option "Record build times (qlop)"** in settings (Other section): imports/seeds build_times.json from the existing qlop history — bootstrap for a system with prior emerge.log history (developer's current scenario; useful when starting on a new machine). User-choice feature, not automatic.
+- **qlop needs sudo** to read /var/log/emerge.log on this system (developer is not in the portage group — verified: qlop gives Permission denied without it). The app prepends sudo per the existing sudo rules (non-root + setting on). BUILD-TIME RULE STILL APPLIES: agents never run sudo/qlop against the real log during development; parsing is developed and tested against SYNTHETIC fixture logs (`qlop -f <fixture>` or direct parsing), and the developer tests the real thing in the finished app.
+- **ETA box (main screen only**, between the menu box and the preview block, styled like the menu box):
+  - Default text: `Next update ETA: run check updates`.
+  - After a check-updates run: `Next update ETA: <humanized total> (+N not recorded packages)` where total = sum of per-package AVERAGES over the packages in that check's update list, and N counts packages with no recorded times yet. Empty update list → graceful text (e.g. no-updates case).
+  - After a SUCCESSFUL update-system run: back to the default text. In-session scope; resets on app restart (no check has run in a new session).
+- **Settings restructure (developer point 7):** ONE box containing section header rows — `- Emerge options -` (Ask, Verbose, Quiet, Update, Deep, New use, Changed use, Sudo, Exclude packages) and `- Other -` (Record build times (qlop), Go back to main menu). Section headers are non-selectable label rows; navigation skips them.
+- **Exclude field move:** the input renders directly under the "Exclude packages" row; the detached "Exclude packages:" label above the old field box is removed.
+- **"Current settings" header:** the developer's hand-built mockup shows a `Current settings` header row + dashed separator inside the preview block. INTERPRETATION (manager, confirm with developer): add that header to the preview block on BOTH screens (round-8 rule: both previews look identical). Easy to revert if unwanted.
+
+## Implementation notes: round 10 (2026-12-27)
+
+- **Storage:** new module `gentoo_update/build_times.py` owns `build_times.json` (program folder, gitignored): `{"category/package": [seconds, ...]}`, arrays trimmed to the LAST 5 (oldest dropped) on merge AND on load (a hand-edited oversize file is handled). Missing/corrupt/wrong-shape files degrade to `{}` — never crashes. `BUILD_TIMES_PATH` is a module-level constant (same patchable pattern as `SETTINGS_PATH`).
+- **qlop invocation (chosen from documented flags, verified against a SYNTHETIC fixture log during development — never the real log):** `qlop -C -q -M -t -m [-l]`.
+  - `-C` no color (parse-safe), `-q` quiet → flat `category/package: <seconds>` lines (qlop's default atom format is CATEGORY/PN — exactly the storage key shape, no version), `-M` machine → plain elapsed seconds, `-t` → per-action elapsed time, `-m` → merge history ONLY (without any mode flag qlop would also list unmerges/syncs, which must not pollute the arrays).
+  - `-l` (automatic recording only) limits selection to the LAST Portage emerge action — i.e. the update that just completed; verified with a two-action synthetic fixture that `-l` selects exactly the last action.
+  - The manual "Record build times (qlop)" settings option runs the same flags WITHOUT `-l` → imports/seeds from the FULL qlop history (bootstrap).
+  - sudo prepended per the existing rules (non-root + setting on); root needs none. Execution happens suspended on the real terminal (`runner.collect_build_times`) so the sudo password prompt works naturally.
+- **Recording:** ONLY after a SUCCESSFUL update-system run (before the finish flow); failed updates record nothing (tested both ways). Best-effort: qlop missing/denied/unreadable log records nothing silently — recording never breaks the update flow.
+- **ETA box (main screen only):** menu-box-styled box between the menu box and the preview block; text lives on the App (`app.eta_text`, in-session). Variants: default `Next update ETA: run check updates`; after check-updates `Next update ETA: <humanized> (+N not recorded packages)` — the (+N) suffix is shown only when N > 0, and when NO package has recorded times yet the text is `Next update ETA: no recorded build times yet` (the suffix would be 100% redundant); empty update list → `Next update ETA: no updates available`. Humanize wording follows the developer's example ("1 hour 45 min"): hours spelled out, minutes as "min", sub-minute as "sec".
+- **Settings restructure:** one box rendered as TWO Statics sharing one width, with the exclude Input between them (directly under its row); the detached "Exclude packages:" label is removed. Section headers (`- Emerge options -`, `- Other -`) are non-selectable rows; navigation skips them (wraps among selectable rows only). Sudo moved above Exclude packages per the brief's order. The "Record build times (qlop)" row activates on Enter.
+- **"Current settings" header:** added inside the preview block on BOTH screens (`command_builder.format_preview_block`: header + dashed rule of the same length) — manager interpretation of the mockup, confirm with developer.
+- Tests: 131 (was 84) — storage/trim/corrupt, qlop-output parsing, qlop command shape + sudo rules, atom→key normalization, estimation, humanize, ETA text cases, settings sections navigation/placement, ETA flow (set/reset/failed), preview header, and two tests running the REAL qlop binary against a synthetic fixture log (skipped when qlop is absent).
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).
-- Update-time tracking: recording update durations over time, per-package timing, and estimating expected update duration before running. Developer interest noted 2026-12-26; explicitly deferred to later.
+- ~~Update-time tracking~~ — ACTIVATED in round 10 (see above). Still deferred WITHIN it: per-package timing display UI beyond the ETA line, and any database-style history beyond the last-5 arrays.
 
 ## Settings persistence
 

@@ -23,6 +23,8 @@ from pathlib import Path
 
 from textual.app import App
 
+from gentoo_update import build_times
+from gentoo_update.build_times import DEFAULT_ETA_TEXT
 from gentoo_update.command_builder import check_updates_commands, update_system_command
 from gentoo_update.error_log import write_error_log
 from gentoo_update.finish_screen import FinishScreen
@@ -46,6 +48,44 @@ def eix_sync_available() -> bool:
     Public because the live preview lines (round 6) must reflect the same
     runtime fact as the real execution."""
     return shutil.which("eix-sync") is not None
+
+
+def collect_build_times(app: App, *, last_action: bool) -> None:
+    """Round 10: collect merge times via qlop into build_times.json.
+
+    Runs the qlop command (see build_times.qlop_command for the invocation
+    and why) suspended on the real terminal so the sudo password prompt works
+    naturally (qlop needs sudo to read /var/log/emerge.log on this system).
+
+    ``last_action=True``  — automatic recording after a SUCCESSFUL update-system
+    run: qlop -l limits selection to the last Portage emerge action, i.e. the
+    update that just completed (failed updates record nothing — callers only
+    invoke this on success).
+    ``last_action=False`` — the manual "Record build times (qlop)" settings
+    option: imports/seeds from the FULL qlop history (bootstrap).
+
+    Best-effort by design: qlop missing, sudo denied or an unreadable log
+    simply records nothing — recording must never break the update flow, and
+    the app's philosophy is no retries. HARD RULE honoured: tests never let a
+    real qlop/sudo run happen here (subprocess.run is patched in tests).
+    """
+    command = build_times.qlop_command(
+        app.settings, is_root=is_root(), last_action=last_action
+    )
+    try:
+        with app.suspend():
+            proc = subprocess.run(command, capture_output=True, text=True)
+        if proc.returncode != 0:
+            return
+        new_times = build_times.parse_qlop_output(proc.stdout)
+        if not new_times:
+            return
+        data = build_times.load_build_times()
+        build_times.merge_times(data, new_times)
+        build_times.save_build_times(data)
+    except OSError:
+        # qlop not installed / not executable — silent, per app philosophy.
+        return
 
 
 def _tee_shell_command(command: list[str] | str, capture_path: Path) -> str:
@@ -138,7 +178,14 @@ def run_check_updates(app: App) -> None:
         # examine the (native, error-logged) output instead.
         if error_log_path is None and capture_path.exists():
             text = capture_path.read_text(encoding="utf-8", errors="replace")
-            summary = format_summary(parse_pretend_output(text))
+            names = parse_pretend_output(text)
+            summary = format_summary(names)
+            # Round 10: the main screen's ETA box shows the estimate for THIS
+            # check's update list: sum of per-package averages from
+            # build_times.json, plus how many packages have no entry yet.
+            app.eta_text = build_times.format_eta_text(
+                build_times.load_build_times(), names
+            )
     finally:
         capture_path.unlink(missing_ok=True)
     # Step 6 finish flow: ask back-to-menu or exit. No time summary here —
@@ -155,6 +202,12 @@ def run_update_system(app: App) -> None:
     start = time.monotonic()
     error_log_path = _execute(app, [command], action="update system")
     duration = time.monotonic() - start
+    if error_log_path is None:
+        # Round 10: ONLY on success — collect this update's per-package merge
+        # times via qlop (before the finish flow) and reset the ETA box to its
+        # default. A failed update records nothing (developer point 4).
+        collect_build_times(app, last_action=True)
+        app.eta_text = DEFAULT_ETA_TEXT
     # Step 6 finish flow: the elapsed time must be visible before returning to
     # the main menu (round-3 decision). The shell's own `time` output scrolled
     # by during execution and is covered by the resume redraw, so the app

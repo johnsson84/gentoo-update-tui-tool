@@ -1,9 +1,13 @@
-"""Settings screen (build step 3).
+"""Settings screen (build step 3, restructured round 10).
 
-A list navigable with arrow keys; space toggles/marks options with a checkbox
-on the left, per SPEC.md. Includes the "Exclude packages" text field and a
-"go back to main menu" entry. Every change is persisted immediately to
-settings.json in the program folder (see gentoo_update.settings).
+ONE box with non-selectable section header rows (developer point 7):
+``- Emerge options -`` (Ask, Verbose, Quiet, Update, Deep, New use, Changed
+use, Sudo, Exclude packages) then ``- Other -`` (Record build times (qlop),
+Go back to main menu). Navigation skips the headers; space/enter/escape keep
+their existing meanings. The exclude-packages Input renders directly under
+its row (the old detached "Exclude packages:" label is gone). Every change
+is persisted immediately to settings.json in the program folder (see
+gentoo_update.settings).
 """
 
 from rich.markup import escape
@@ -11,17 +15,21 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Center, Vertical
 from textual.screen import Screen
-from textual.widgets import Input, Label, Static
+from textual.widgets import Input, Static
 
 from gentoo_update import runner
-from gentoo_update.command_builder import build_preview_lines
+from gentoo_update.command_builder import build_preview_lines, format_preview_block
 from gentoo_update.settings import save_settings
 
 # Row definitions: (kind, settings key, label). Kinds:
-#   "bool" — checkbox toggled with space
-#   "text" — the exclude-packages text field (Enter focuses it)
-#   "back" — go back to the main menu (Enter activates it)
+#   "header" — non-selectable section header row (navigation skips it)
+#   "bool"   — checkbox toggled with space
+#   "text"   — the exclude-packages text field (Enter/Space focuses it; the
+#              Input widget renders directly under this row)
+#   "action" — user-triggered action row (Enter runs it)
+#   "back"   — go back to the main menu (Enter activates it)
 ROWS = [
+    ("header", None, "- Emerge options -"),
     ("bool", "ask", "Ask (-a)"),
     ("bool", "verbose", "Verbose (-v)"),
     ("bool", "quiet", "Quiet (-q)"),
@@ -29,8 +37,10 @@ ROWS = [
     ("bool", "deep", "Deep (--deep / -D)"),
     ("bool", "newuse", "New use (--newuse / -N)"),
     ("bool", "changed_use", "Changed use (--changed-use)"),
-    ("text", "exclude_packages", "Exclude packages"),
     ("bool", "sudo", "Sudo"),
+    ("text", "exclude_packages", "Exclude packages"),
+    ("header", None, "- Other -"),
+    ("action", None, "Record build times (qlop)"),
     ("back", None, "Go back to main menu"),
 ]
 
@@ -60,7 +70,7 @@ class ExcludeInput(Input):
 
 
 class SettingsScreen(Screen):
-    """Checkbox list + exclude text field; edits persist to settings.json."""
+    """Sectioned checkbox list + exclude text field; edits persist to settings.json."""
 
     # Disable Textual's auto-focus so the screen's own bindings (arrow keys,
     # space, enter) drive list navigation first. The exclude field only gets
@@ -87,19 +97,18 @@ class SettingsScreen(Screen):
         height: auto;
     }
 
-    #settings-box {
+    /* Round 10: the box is rendered as TWO Statics (top section above the
+       exclude Input, bottom section below it) sharing one width, so the
+       column stays uniform: header/rows, the Input, then "- Other -" rows. */
+    #settings-box,
+    #settings-box-bottom {
         width: auto;
         height: auto;
         padding: 0 1;
     }
 
-    #exclude-label {
-        width: auto;
-        margin-top: 1;
-    }
-
-    /* 100% of the shrink-to-content wrapper, so box/label/input form one
-       uniform column that the Screen centres as a whole. */
+    /* 100% of the shrink-to-content wrapper, so both box halves and the
+       input form one uniform column that the Screen centres as a whole. */
     #exclude-input {
         width: 100%;
     }
@@ -121,25 +130,25 @@ class SettingsScreen(Screen):
         # The live settings dict owned by the App; mutated in place and saved
         # to settings.json on every change.
         self._settings = settings
-        self._selected = 0
+        # Round 10: start on the first SELECTABLE row (ROWS[0] is a header).
+        self._selected = next(
+            index for index, row in enumerate(ROWS) if row[0] != "header"
+        )
 
     def compose(self) -> ComposeResult:
-        # Round 8: two independently centered blocks, each in its own
-        # single-child Center (Textual's container align shifts a GROUP of
-        # children by one common offset — it never centers children
-        # individually, so a Center with extra siblings would pin them to the
-        # group's left edge). The settings column keeps its shrink-to-content
-        # width; the preview becomes its own width:auto block, matching the
-        # main-menu preview exactly.
+        # Round 8: each centered block gets its OWN single-child Center.
+        # Round 10: the settings column is split around the exclude Input so
+        # the field renders directly under its row (inside the column), and
+        # the detached "Exclude packages:" label is gone.
         with Center():
             with Vertical(id="settings-wrap"):
-                yield Static(self._render_list(), id="settings-box")
-                yield Label("Exclude packages:", id="exclude-label")
+                yield Static(self._render_top(), id="settings-box")
                 yield ExcludeInput(
                     placeholder="comma-separated, e.g.: firefox, gcc",
                     id="exclude-input",
                     value=str(self._settings.get("exclude_packages", "")),
                 )
+                yield Static(self._render_bottom(), id="settings-box-bottom")
         with Center():
             yield Static(self._render_preview(), id="preview-box")
 
@@ -152,12 +161,15 @@ class SettingsScreen(Screen):
         Single source of truth: command_builder.build_preview_lines (which
         calls the very functions used for real execution), reflecting runtime
         facts (root, eix detection). Updates live on every settings change.
+        Round 10: wrapped with the 'Current settings' header + dashed
+        separator — identical to the main-menu preview block.
         """
         lines = build_preview_lines(
             self._settings,
             is_root=runner.is_root(),
             eix_available=runner.eix_sync_available(),
         )
+        lines = format_preview_block(lines)
         return "\n".join(escape(line) for line in lines)
 
     def _refresh_preview(self) -> None:
@@ -169,16 +181,18 @@ class SettingsScreen(Screen):
         if kind == "bool":
             mark = "[x]" if self._settings[key] else "[ ]"
             return f"{mark} {label}"
-        if kind == "text":
-            return f"    {label}"
-        return f"    {label}"  # back
+        if kind == "header":
+            # Section header: rendered with the box decoration but never
+            # selectable/highlighted (navigation skips it).
+            return label
+        return f"    {label}"  # text/action/back rows: aligned, no marker
 
-    def _render_list(self) -> str:
-        texts = [self._row_text(*row) for row in ROWS]
-        width = max(len(text) for text in texts) + 4
-        border = "=" * width
-        lines = [border]
-        for index, text in enumerate(texts):
+    def _render_rows(self, indices: list[int], width: int, *, top: bool, bottom: bool) -> str:
+        lines: list[str] = []
+        if top:
+            lines.append("=" * width)
+        for index in indices:
+            text = self._row_text(*ROWS[index])
             # Pad on the plain text first (display width), then escape so that
             # the literal "[x]"/"[ ]" checkbox markers survive Rich markup
             # parsing instead of being eaten as style tags.
@@ -187,26 +201,50 @@ class SettingsScreen(Screen):
             if index == self._selected:
                 line = f"[reverse]{line}[/]"
             lines.append(line)
-        lines.append(border)
+        if bottom:
+            lines.append("=" * width)
         return "\n".join(lines)
 
+    def _box_width(self) -> int:
+        return max(len(self._row_text(*row)) for row in ROWS) + 4
+
+    def _render_top(self) -> str:
+        """Top box half: everything up to and including the exclude row."""
+        stop = next(index for index, row in enumerate(ROWS) if row[0] == "text")
+        return self._render_rows(
+            list(range(stop + 1)), self._box_width(), top=True, bottom=False
+        )
+
+    def _render_bottom(self) -> str:
+        """Bottom box half: everything after the exclude row."""
+        stop = next(index for index, row in enumerate(ROWS) if row[0] == "text")
+        return self._render_rows(
+            list(range(stop + 1, len(ROWS))), self._box_width(), top=False, bottom=True
+        )
+
     def _refresh(self) -> None:
-        self.query_one("#settings-box", Static).update(self._render_list())
+        self.query_one("#settings-box", Static).update(self._render_top())
+        self.query_one("#settings-box-bottom", Static).update(self._render_bottom())
 
     # -- navigation -------------------------------------------------------
 
-    def action_previous(self) -> None:
-        self._selected = (self._selected - 1) % len(ROWS)
+    def _move_selection(self, step: int) -> None:
+        """Round 10: move to the next/previous SELECTABLE row (headers skipped)."""
+        selectable = [index for index, row in enumerate(ROWS) if row[0] != "header"]
+        current = selectable.index(self._selected)
+        self._selected = selectable[(current + step) % len(selectable)]
         self._refresh()
 
+    def action_previous(self) -> None:
+        self._move_selection(-1)
+
     def action_next(self) -> None:
-        self._selected = (self._selected + 1) % len(ROWS)
-        self._refresh()
+        self._move_selection(1)
 
     # -- activation -------------------------------------------------------
 
     def action_toggle(self) -> None:
-        """Space: toggle a checkbox."""
+        """Space: toggle a checkbox (no-op on header/action/back rows)."""
         kind, key, _label = ROWS[self._selected]
         if kind == "bool":
             self._settings[key] = not self._settings[key]
@@ -220,6 +258,11 @@ class SettingsScreen(Screen):
         kind = ROWS[self._selected][0]
         if kind == "text":
             self.query_one("#exclude-input", ExcludeInput).focus()
+        elif kind == "action":
+            # Round 10: user-triggered qlop import/seeding of build_times.json
+            # (full history — no -l). Runs suspended so the sudo password
+            # prompt works; best-effort, silent on failure (app philosophy).
+            runner.collect_build_times(self.app, last_action=False)
         elif kind == "back":
             self.app.pop_screen()
 

@@ -209,6 +209,23 @@ def format_command(command: list[str] | str, *, short: bool = False) -> str:
     return shlex.join(command)
 
 
+#: Round 10: header line shown inside the preview block on BOTH screens
+#: (manager interpretation of the developer's mockup — see SPEC round 10).
+#: The separator under it is a dashed rule of the same length.
+PREVIEW_HEADER = "Current settings"
+
+
+def format_preview_block(lines: list[str]) -> list[str]:
+    """Round 10: wrap the preview lines with the 'Current settings' header.
+
+    The developer's mockup shows a ``Current settings`` header row plus a
+    dashed separator inside the preview block. Both screens render the header
+    identically (round-8 rule: both previews look the same). Markup-escaping
+    of the command lines themselves stays with the callers.
+    """
+    return [PREVIEW_HEADER, "-" * len(PREVIEW_HEADER), *lines]
+
+
 def build_preview_lines(
     settings: dict, *, is_root: bool, eix_available: bool
 ) -> list[str]:

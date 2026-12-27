@@ -16,7 +16,7 @@ from textual.screen import Screen
 from textual.widgets import Static
 
 from gentoo_update import runner
-from gentoo_update.command_builder import build_preview_lines
+from gentoo_update.command_builder import build_preview_lines, format_preview_block
 from gentoo_update.settings_screen import SettingsScreen
 
 MENU_ITEMS = ["1. Check updates", "2. Update system", "3. Settings", "4. Exit"]
@@ -41,6 +41,15 @@ class MenuScreen(Screen):
        the block's own single-child Center wrapper centers it in the console,
        exactly like the menu box above. */
     #preview-box {
+        width: auto;
+        height: auto;
+        margin-top: 1;
+        padding: 0 1;
+    }
+
+    /* Round 10: the ETA box sits between the menu box and the preview block,
+       styled exactly like the menu box (shrink-to-fit, own Center). */
+    #eta-box {
         width: auto;
         height: auto;
         margin-top: 1;
@@ -72,15 +81,20 @@ class MenuScreen(Screen):
         with Center():
             yield Static(self._render_menu(), id="menu-box")
         with Center():
+            yield Static(self._render_eta(), id="eta-box")
+        with Center():
             yield Static(self._render_preview(), id="preview-box")
 
     def on_mount(self) -> None:
         self._refresh_preview()
+        self._refresh_eta()
 
     def on_screen_resume(self, event: ScreenResume) -> None:
         # Round 6: settings may have changed while the settings screen was
-        # open — refresh the live preview on the way back.
+        # open — refresh the live preview on the way back. Round 10: also
+        # refresh the ETA box (a check-updates run may have updated it).
         self._refresh_preview()
+        self._refresh_eta()
 
     def _render_preview(self) -> str:
         """What each action will actually run, from the real command builder.
@@ -95,7 +109,27 @@ class MenuScreen(Screen):
             is_root=runner.is_root(),
             eix_available=runner.eix_sync_available(),
         )
+        # Round 10: 'Current settings' header + dashed separator inside the
+        # preview block (both screens — format_preview_block).
+        lines = format_preview_block(lines)
         return "\n".join(escape(line) for line in lines)
+
+    def _render_eta(self) -> str:
+        """Round 10: the ETA box — menu-box styling, single content line.
+
+        The text itself lives on the App (``app.eta_text``); the runner sets
+        it after check-updates (real estimate) and resets it after a
+        successful update-system run. Rendered like a menu box: "=" borders
+        around the line, shrink-to-fit width.
+        """
+        text = escape(getattr(self.app, "eta_text", ""))
+        width = len(text) + 4
+        border = "=" * width
+        line = f"= {text}".ljust(width - 1) + "="
+        return "\n".join([border, line, border])
+
+    def _refresh_eta(self) -> None:
+        self.query_one("#eta-box", Static).update(self._render_eta())
 
     def _refresh_preview(self) -> None:
         self.query_one("#preview-box", Static).update(self._render_preview())

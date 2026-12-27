@@ -58,7 +58,13 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
         def fake_execute(app, commands, action, **kwargs):  # nothing is spawned
             pass
 
-        with patch.object(runner, "_execute", fake_execute):
+        def fake_collect(app, *, last_action):  # round 10: never run real qlop
+            pass
+
+        with (
+            patch.object(runner, "_execute", fake_execute),
+            patch.object(runner, "collect_build_times", fake_collect),
+        ):
             app = GentooUpdateApp()
             async with app.run_test() as pilot:
                 await pilot.press(key)
@@ -70,6 +76,34 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
                     if app.is_running:
                         seen.append(type(app.screen))
         return seen
+
+    async def _update_system_collect_calls(self, execute_result) -> list[bool]:
+        """Round 10: run update-system with _execute stubbed; record whether
+        collect_build_times was invoked (and with last_action=True)."""
+        calls: list[bool] = []
+
+        def fake_collect(app, *, last_action):
+            calls.append(last_action)
+
+        with (
+            patch.object(runner, "_execute", lambda app, commands, action, **kw: execute_result),
+            patch.object(runner, "collect_build_times", fake_collect),
+        ):
+            app = GentooUpdateApp()
+            async with app.run_test() as pilot:
+                await pilot.press("2")
+        return calls
+
+    async def test_successful_update_records_build_times(self):
+        # Round 10: build times are collected after a SUCCESSFUL update-system
+        # run only — and always with last_action=True (qlop -l: the action
+        # that just completed).
+        self.assertEqual(await self._update_system_collect_calls(None), [True])
+
+    async def test_failed_update_records_nothing(self):
+        # A failed update's partial times must not pollute the data: _execute
+        # returns an error-log path on failure → no qlop collection.
+        self.assertEqual(await self._update_system_collect_calls(Path("/tmp/x.log")), [])
 
     async def test_check_updates_then_exit(self):
         # "1" runs check updates (stubbed) → finish screen; "2" exits the app.
@@ -99,7 +133,14 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
                 return log_path
 
             seen: list[FinishScreen] = []
-            with patch.object(runner, "_execute", fake_execute):
+
+            def fake_collect(app, *, last_action):  # round 10: never run qlop
+                pass
+
+            with (
+                patch.object(runner, "_execute", fake_execute),
+                patch.object(runner, "collect_build_times", fake_collect),
+            ):
                 app = GentooUpdateApp()
                 async with app.run_test() as pilot:
                     await pilot.press("1")  # check updates (stubbed)

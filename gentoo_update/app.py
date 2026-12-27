@@ -7,6 +7,7 @@ still to come.
 
 from textual.app import App
 
+from gentoo_update.build_times import DEFAULT_ETA_TEXT
 from gentoo_update.menu_screen import MenuScreen
 from gentoo_update.settings import load_settings
 
@@ -28,6 +29,10 @@ class GentooUpdateApp(App):
         # first run). The settings screen mutates this dict in place and
         # persists every change.
         self.settings: dict = load_settings()
+        # Round 10: in-session ETA line shown in the main screen's ETA box.
+        # The runner updates it after check-updates (real estimate) and
+        # resets it to the default after a successful update-system run.
+        self.eta_text: str = DEFAULT_ETA_TEXT
 
     def on_mount(self) -> None:
         self.push_screen(MenuScreen())
