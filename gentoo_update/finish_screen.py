@@ -63,6 +63,7 @@ class FinishScreen(Screen):
         title: str,
         duration_seconds: float | None = None,
         error_log_path: Path | None = None,
+        summary: str | None = None,
     ) -> None:
         super().__init__()
         self._title = title
@@ -70,6 +71,9 @@ class FinishScreen(Screen):
         # Round-4 decision: when a command failed, the finish prompt mentions
         # the error-log path that was written (None on success).
         self._error_log_path = error_log_path
+        # Round 6: check-updates shows what can be updated (count + names,
+        # truncated gracefully); None for update-system runs.
+        self._summary = summary
         self._selected = 0
 
     def compose(self) -> ComposeResult:
@@ -80,6 +84,8 @@ class FinishScreen(Screen):
 
     def _lines(self) -> list[str]:
         lines = [self._title]
+        if self._summary is not None:
+            lines.append(self._summary)
         if self._duration is not None:
             lines.append(f"Finished in {format_duration(self._duration)}.")
         if self._error_log_path is not None:

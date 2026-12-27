@@ -55,7 +55,7 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
         """Press a menu item, then follow-up keys; return the screens seen."""
         seen: list[type] = []
 
-        def fake_execute(app, commands, action):  # nothing is spawned
+        def fake_execute(app, commands, action, **kwargs):  # nothing is spawned
             pass
 
         with patch.object(runner, "_execute", fake_execute):
@@ -95,7 +95,7 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "logs" / "errorlog26122026.log"
 
-            def fake_execute(app, commands, action):  # returns a path
+            def fake_execute(app, commands, action, **kwargs):  # returns a path
                 return log_path
 
             seen: list[FinishScreen] = []

@@ -14,10 +14,11 @@ SETTINGS_PATH = Path(__file__).resolve().parent.parent / "settings.json"
 #: Sensible defaults; also defines the known schema. Unknown keys in an
 #: existing file are ignored, missing keys fall back to these values.
 #: Defaults developer-confirmed 2026-12-26: ask/verbose/update/deep/newuse
-#: ON (the default emerge invocation matches -avuDN); quiet/changed_use/
-#: oneshot OFF; sudo ON. The former "sync_method" key was removed in round 5
-#: (runtime auto-detection replaced it); stale files containing it are ignored
-#: and the key drops out on next save.
+#: ON (the default emerge invocation matches -avuDN); quiet/changed_use OFF;
+#: sudo ON. Removed keys are handled the same way: "sync_method" in round 5
+#: (runtime auto-detection replaced it) and "oneshot" in round 6 (not relevant
+#: for system updates). Stale files containing removed keys are ignored and
+#: the keys drop out on next save.
 DEFAULTS: dict = {
     # emerge flag checkboxes (SPEC.md flag mapping)
     "ask": True,
@@ -27,7 +28,6 @@ DEFAULTS: dict = {
     "deep": True,
     "newuse": True,
     "changed_use": False,
-    "oneshot": False,
     # comma-separated package list, e.g. "firefox, gcc"
     "exclude_packages": "",
     # sudo is only used when running as a non-root user (step 4)

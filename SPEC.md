@@ -25,8 +25,8 @@ The final emerge command is assembled at runtime from the settings menu (confirm
 - Deep → `--deep` / `-D`
 - New use → `--newuse` / `-N`
 - Changed use → `--changed-use`
-- Oneshot → `--oneshot`
-- Exclude packages → text field, e.g. `firefox, gcc`, split on commas into separate args: `emerge ... @world --exclude firefox gcc`
+- ~~Oneshot → `--oneshot`~~ — REMOVED in round 6 (developer decision 2026-12-26).
+- Exclude packages → text field, e.g. `firefox, gcc`, split on commas. TOKEN SHAPE (round 6, source-verified against portage 3.0.83): the atoms go into ONE joined space-separated argument (`--exclude 'firefox gcc'`), NOT separate argv tokens — portage parses options with argparse (`--exclude` has `action="append"`, no `nargs`, so it consumes exactly one token per occurrence) and `_emerge/depgraph.py` does `" ".join(...).split()`; a separate-tokens form would silently bind only the first atom and treat the rest as positional atoms.
 
 Actions:
 - **Check updates:** run the configured sync command (`emerge --sync` or `eix-sync`), then `emerge <assembled flags> --pretend @world`. The pretend output shows what would change — this is the point of the action.
@@ -65,7 +65,7 @@ Options:
 - Deep (`--deep` / `D`)
 - New use (`--newuse` / `N`)
 - Changed use (`--changed-use`)
-- Oneshot (`--oneshot`)
+- ~~Oneshot (`--oneshot`)~~ — REMOVED in round 6 (developer decision 2026-12-26: only relevant when installing single packages, not for system updates). Stale `oneshot` keys in settings.json are ignored gracefully and drop out on next save (same pattern as sync_method).
 - Exclude packages — text field, comma-separated
 - Sudo — see sudo behavior above
 - ~~Sync method~~ — REMOVED in round 5 (developer decision 2026-12-26): replaced by runtime auto-detection of the `eix-sync` binary. The settings row no longer exists.
@@ -104,28 +104,45 @@ Options:
 - Sync method setting REMOVED from the settings menu. The app auto-detects at runtime: if the `eix-sync` binary is on PATH, use it; otherwise fall back to `emerge --sync` silently — no note needed, since this is now expected behavior rather than an exception. Developer rationale: eix is optional on Gentoo, so its presence means deliberate installation and desire to use it; eix-sync is a strict superset of emerge --sync (same underlying sync + cache refresh + diff), so nothing is lost.
 - Detection must check for the `eix-sync` binary itself (`shutil.which("eix-sync")`), not merely `eix` — check for what is actually run. Detection happens per action, at runtime.
 - Stale `sync_method` keys in existing settings.json files are ignored gracefully and drop out on next save (no migration step).
+- Detection is presence-only: if `eix-sync` exists but fails at runtime, there is no fallback retry for that run — consistent with the app's no-retry philosophy (failures mean manual intervention). Confirmed by manager 2026-12-26.
+
+## Developer decisions 2026-12-26 (round 6)
+
+- Git workflow: branch `dev` hosts ALL future commits; `master` is updated only when the developer explicitly says so. Remote `origin` (GitHub) added by the developer; pushing is the developer's job — agents never push.
+- Oneshot setting REMOVED from the settings menu (developer: only relevant when installing single packages, not for system updates). Stale `oneshot` key in settings.json is ignored gracefully and drops out on next save (same pattern as sync_method).
+- `--exclude` wiring ACTIVATED (was deferred): confirmed real via the emerge man page (`--exclude, -X ATOMS`, "a space separated list of package names or slot atoms"). When the exclude box is non-empty, append the exclude atoms to BOTH assembled emerge commands (check-updates pretend AND update-system). Split on commas, trim, drop empties; box defaults to empty. TOKEN FORMAT must be determined from portage's option-parsing source (separate argv tokens vs one joined argument) — asymmetric risk: a wrong guess could silently turn a listed package into a positional atom. If source is ambiguous, use the joined single argument (fails loudly, not silently) and flag as an open question.
+- Check-updates summary: after a check-updates run, show a summary of what can be updated (count + package names, truncated gracefully if long). Mechanism: tee-capture the pretend step's output ONLY (pretend never prompts and never gets sudo → safe to pipe; the sync step stays fully native). Parse the package listing lines; handle the empty case. Temp capture file in /tmp, removed after parsing.
+- Live preview lines (developer's new feature): below the menu box on the main screen AND below the settings list on the settings screen, two lines showing what each action will actually run ("Check updates : …" / "Update system: …"). Manager default 2026-12-26 (adjustable by developer): show the FULL truth — for check-updates that is the sync command plus the pretend emerge command. Must be computed from the same command_builder functions used for real execution (single source of truth), reflecting runtime facts (sudo only when non-root + setting enabled; eix detection for the sync line). Updates live on every settings change. Long lines: wrap or truncate gracefully.
+- Error logging verification (developer point 2): no code change — failure paths are covered by the test suite; real-world confirmation happens naturally on the first genuine failure.
+
+## Implementation notes: round 6 (2026-12-27)
+
+- **--exclude token format:** resolved from portage's source (see Commands section) — one joined space-separated argument. Asserted exactly in tests (`["--exclude", "firefox gcc"]` as two tokens; shell form `--exclude 'firefox gcc'`).
+- **Check-updates summary:** the pretend step runs as `<tokens> 2>&1 | tee <tmpfile>; exit ${PIPESTATUS[0]}` via /bin/sh (bash on Gentoo — same assumption as the `time` keyword), so output stays live on the terminal AND is captured; the real exit code is preserved so error logging still works. Temp file in /tmp (mkstemp), removed after parsing. Parsing (`gentoo_update/update_summary.py`) picks `[ebuild ...]`/`[binary ...]` listing lines only (`[blocks ...]` conflict lines are not counted); summary shows "No updates available." or "N package(s) can be updated: …" with the first 10 names + "… and N more". Summary is shown only when the pretend step succeeded.
+- **Live preview lines:** `command_builder.build_preview_lines()` calls the real `check_updates_commands`/`update_system_command` and formats via `shlex.join` — single source of truth. Shown below the menu box (refreshed on screen resume, so settings changes are reflected on the way back) and below the settings block (refreshed on every toggle/keystroke). Runtime facts: `runner.is_root()`, `runner.eix_sync_available()` (made public for this).
+- **Oneshot:** removed from FLAG_MAP, DEFAULTS and the settings row; stale keys ignored (tested, same pattern as sync_method).
 
 ## Deferred features (do NOT implement unless the developer asks)
 
-- Wiring `--exclude` into command assembly — the settings field persists its value only for now.
+- ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).
 - Update-time tracking: recording update durations over time, per-package timing, and estimating expected update duration before running. Developer interest noted 2026-12-26; explicitly deferred to later.
 
 ## Settings persistence
 
 Settings are saved in the program folder as `settings.json` (plain JSON, written/read with Python's built-in `json` module — no extra dependency). Chosen over TOML because JSON needs nothing beyond the standard library and is widely familiar. Created on first run with sensible defaults if missing.
 
-Implemented schema (build step 3, 2026-12-26), saved on every change:
+Implemented schema (current as of round 6), saved on every change:
 ```json
 {
   "ask": true, "verbose": true, "quiet": false,
   "update": true, "deep": true, "newuse": true,
-  "changed_use": false, "oneshot": false,
+  "changed_use": false,
   "exclude_packages": "",
-  "sudo": true,
-  "sync_method": "emerge --sync"
+  "sudo": true
 }
 ```
-Defaults (developer-confirmed 2026-12-26): ask/verbose/update/deep/newuse ON, quiet OFF, changed_use OFF, oneshot OFF — i.e. the default emerge invocation matches `-avuDN`. `sudo` on (harmless when running as root — step 4 ignores it then). The former `sync_method` key was removed in round 5 (auto-detection replaced it); stale files containing it are handled gracefully and the key drops out on next save. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing.
+(Removed keys handled gracefully: `sync_method` in round 5, `oneshot` in round 6 — stale files containing them load fine and the keys drop out on next save.)
+Defaults (developer-confirmed 2026-12-26): ask/verbose/update/deep/newuse ON, quiet OFF, changed_use OFF — i.e. the default emerge invocation matches `-avuDN`. `sudo` on (harmless when running as root — step 4 ignores it then). The former `sync_method` key was removed in round 5 (auto-detection replaced it); stale files containing it are handled gracefully and the key drops out on next save. Unknown keys in the file are ignored; a corrupt/unreadable file falls back to defaults without crashing.
 
 ## Build order (agreed plan)
 

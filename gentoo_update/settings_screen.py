@@ -13,6 +13,8 @@ from textual.containers import Vertical
 from textual.screen import Screen
 from textual.widgets import Input, Label, Static
 
+from gentoo_update import runner
+from gentoo_update.command_builder import build_preview_lines
 from gentoo_update.settings import save_settings
 
 # Row definitions: (kind, settings key, label). Kinds:
@@ -27,7 +29,6 @@ ROWS = [
     ("bool", "deep", "Deep (--deep / -D)"),
     ("bool", "newuse", "New use (--newuse / -N)"),
     ("bool", "changed_use", "Changed use (--changed-use)"),
-    ("bool", "oneshot", "Oneshot (--oneshot)"),
     ("text", "exclude_packages", "Exclude packages"),
     ("bool", "sudo", "Sudo"),
     ("back", None, "Go back to main menu"),
@@ -102,6 +103,13 @@ class SettingsScreen(Screen):
     #exclude-input {
         width: 100%;
     }
+
+    /* Round 6 live preview: full width so long command lines wrap. */
+    #preview-box {
+        width: 100%;
+        height: auto;
+        margin-top: 1;
+    }
     """
 
     def __init__(self, settings: dict) -> None:
@@ -120,6 +128,27 @@ class SettingsScreen(Screen):
                 id="exclude-input",
                 value=str(self._settings.get("exclude_packages", "")),
             )
+            yield Static(self._render_preview(), id="preview-box")
+
+    def on_mount(self) -> None:
+        self._refresh_preview()
+
+    def _render_preview(self) -> str:
+        """What each action will actually run, from the real command builder.
+
+        Single source of truth: command_builder.build_preview_lines (which
+        calls the very functions used for real execution), reflecting runtime
+        facts (root, eix detection). Updates live on every settings change.
+        """
+        lines = build_preview_lines(
+            self._settings,
+            is_root=runner.is_root(),
+            eix_available=runner.eix_sync_available(),
+        )
+        return "\n".join(escape(line) for line in lines)
+
+    def _refresh_preview(self) -> None:
+        self.query_one("#preview-box", Static).update(self._render_preview())
 
     # -- rendering ---------------------------------------------------------
 
@@ -188,6 +217,7 @@ class SettingsScreen(Screen):
     def _save_and_refresh(self) -> None:
         save_settings(self._settings)
         self._refresh()
+        self._refresh_preview()
 
     # -- exclude field events ------------------------------------------------
 
@@ -196,6 +226,7 @@ class SettingsScreen(Screen):
         if event.input.id == "exclude-input":
             self._settings["exclude_packages"] = event.value
             save_settings(self._settings)
+            self._refresh_preview()
 
     def on_input_focused(self, event: Input.Focused) -> None:
         """Keep the list highlight in sync when the field gets focus (e.g. by click)."""

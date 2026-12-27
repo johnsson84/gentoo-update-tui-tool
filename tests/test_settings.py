@@ -32,6 +32,10 @@ class SettingsPersistenceTest(unittest.TestCase):
         # Round 5: the sync-method setting was removed from the schema.
         self.assertNotIn("sync_method", settings_module.DEFAULTS)
 
+    def test_defaults_have_no_oneshot(self):
+        # Round 6: the oneshot setting was removed from the schema entirely.
+        self.assertNotIn("oneshot", settings_module.DEFAULTS)
+
     def test_first_run_creates_file_with_defaults(self):
         data = settings_module.load_settings()
         self.assertEqual(data, dict(settings_module.DEFAULTS))
@@ -63,6 +67,31 @@ class SettingsPersistenceTest(unittest.TestCase):
         saved = json.loads(self.settings_path.read_text(encoding="utf-8"))
         self.assertNotIn("sync_method", saved)
         self.assertEqual(saved, {k: v for k, v in stale.items() if k != "sync_method"})
+
+    def test_stale_oneshot_key_is_ignored_on_load(self):
+        # Round 6: an existing settings.json from before the removal still
+        # loads gracefully — the stale key is simply ignored.
+        stale = dict(settings_module.DEFAULTS)
+        stale["oneshot"] = True
+        self.settings_path.write_text(json.dumps(stale), encoding="utf-8")
+
+        data = settings_module.load_settings()
+        self.assertNotIn("oneshot", data)
+        for key in settings_module.DEFAULTS:
+            self.assertEqual(data[key], stale[key])
+
+    def test_stale_oneshot_key_drops_out_on_next_save(self):
+        # Round 6: same pattern as sync_method — no migration step; the key
+        # disappears on the next save.
+        stale = dict(settings_module.DEFAULTS)
+        stale["oneshot"] = True
+        self.settings_path.write_text(json.dumps(stale), encoding="utf-8")
+
+        data = settings_module.load_settings()
+        settings_module.save_settings(data)
+        saved = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        self.assertNotIn("oneshot", saved)
+        self.assertEqual(saved, {k: v for k, v in stale.items() if k != "oneshot"})
 
     def test_corrupt_file_falls_back_to_defaults(self):
         self.settings_path.write_text("{not json", encoding="utf-8")

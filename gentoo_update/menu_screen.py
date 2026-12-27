@@ -7,13 +7,16 @@ Build step 4: items 1-2 now run real commands via gentoo_update.runner
 (suspend/resume execution assembled from settings).
 """
 
+from rich.markup import escape
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Center
+from textual.events import ScreenResume
 from textual.screen import Screen
 from textual.widgets import Static
 
 from gentoo_update import runner
+from gentoo_update.command_builder import build_preview_lines
 from gentoo_update.settings_screen import SettingsScreen
 
 MENU_ITEMS = ["1. Check updates", "2. Update system", "3. Settings", "4. Exit"]
@@ -29,6 +32,14 @@ class MenuScreen(Screen):
     #menu-box {
         width: auto;
         height: auto;
+        padding: 0 1;
+    }
+
+    /* Round 6 live preview: full width so long command lines wrap. */
+    #preview-box {
+        width: 1fr;
+        height: auto;
+        margin-top: 1;
         padding: 0 1;
     }
     """
@@ -50,6 +61,33 @@ class MenuScreen(Screen):
     def compose(self) -> ComposeResult:
         with Center():
             yield Static(self._render_menu(), id="menu-box")
+            yield Static(self._render_preview(), id="preview-box")
+
+    def on_mount(self) -> None:
+        self._refresh_preview()
+
+    def on_screen_resume(self, event: ScreenResume) -> None:
+        # Round 6: settings may have changed while the settings screen was
+        # open — refresh the live preview on the way back.
+        self._refresh_preview()
+
+    def _render_preview(self) -> str:
+        """What each action will actually run, from the real command builder.
+
+        Single source of truth: the lines come from command_builder's
+        build_preview_lines (which calls the very functions used for real
+        execution), reflecting runtime facts (root, eix detection). Escaped so
+        that atoms containing markup-sensitive characters render literally.
+        """
+        lines = build_preview_lines(
+            self.app.settings,
+            is_root=runner.is_root(),
+            eix_available=runner.eix_sync_available(),
+        )
+        return "\n".join(escape(line) for line in lines)
+
+    def _refresh_preview(self) -> None:
+        self.query_one("#preview-box", Static).update(self._render_preview())
 
     def _render_menu(self) -> str:
         border = "=" * _BOX_WIDTH
@@ -83,7 +121,8 @@ class MenuScreen(Screen):
         if item == "4. Exit":
             self.app.exit()
         elif item == "3. Settings":
-            # Open the settings screen; going back pops it and returns here.
+            # Open the settings screen; going back pops it and returns here
+            # (ScreenResume refreshes the preview lines on the way back).
             self.app.push_screen(SettingsScreen(self.app.settings))
         elif item == "1. Check updates":
             runner.run_check_updates(self.app)
