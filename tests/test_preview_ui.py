@@ -62,10 +62,17 @@ class PreviewUiTest(unittest.IsolatedAsyncioTestCase):
         """
         seen: list[str] = []
         with tempfile.TemporaryDirectory() as tmp:
-            patcher = patch.object(
-                settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"
-            )
-            patcher.start()
+            patchers = [
+                patch.object(
+                    settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"
+                ),
+                # Round 12: hermetic — the startup news check must never depend
+                # on the machine's eselect state (an unread-news menu would
+                # shift the number keys these tests press).
+                patch("gentoo_update.news.unread_items", lambda: []),
+            ]
+            for p in patchers:
+                p.start()
             try:
                 app = GentooUpdateApp()
                 async with app.run_test() as pilot:
@@ -78,7 +85,8 @@ class PreviewUiTest(unittest.IsolatedAsyncioTestCase):
                             break
                         seen.append(_static_content(app.screen.query_one("#preview-box", Static)))
             finally:
-                patcher.stop()
+                for p in patchers:
+                    p.stop()
         return seen
 
     async def test_main_screen_shows_both_preview_lines(self):
@@ -134,6 +142,8 @@ async def _menu_app():
             patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
             patch.object(runner, "is_root", lambda: True),
             patch.object(runner, "eix_sync_available", lambda: True),
+            # Round 12: hermetic — no dependence on the machine's eselect state.
+            patch("gentoo_update.news.unread_items", lambda: []),
         ]
         for p in patchers:
             p.start()
@@ -210,6 +220,8 @@ class CenteringTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
                 patch.object(runner, "is_root", lambda: True),
                 patch.object(runner, "eix_sync_available", lambda: True),
+                # Round 12: hermetic — no dependence on the machine's eselect state.
+                patch("gentoo_update.news.unread_items", lambda: []),
             ]
             for p in patchers:
                 p.start()

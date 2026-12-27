@@ -226,6 +226,20 @@ def format_preview_block(lines: list[str]) -> list[str]:
     return [PREVIEW_HEADER, "-" * len(PREVIEW_HEADER), *lines]
 
 
+def news_read_command(settings: dict, *, is_root: bool, number: int) -> list[str]:
+    """Round 12: ``eselect news read <n>`` tokens.
+
+    ``number`` is the number eselect ITSELF gives the item in its list
+    output — passed through verbatim, never renumbered on our side
+    (``eselect news read <n>`` expects eselect's own list positions; see
+    news.NewsItem). sudo is prepended per the SAME rules as every other
+    command (non-root + setting on); root needs none. The developer will not
+    join the portage group, so reading news — which updates the read-state
+    files — needs root on this system.
+    """
+    return [*_sudo_prefix(settings, is_root), "eselect", "news", "read", str(number)]
+
+
 def build_preview_lines(
     settings: dict, *, is_root: bool, eix_available: bool
 ) -> list[str]:

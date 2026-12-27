@@ -93,6 +93,10 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
             patchers = [
                 patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
                 patch.object(runner, "collect_build_times", lambda app, *, last_action: None),
+                # Round 12: hermetic — the startup news check must never depend
+                # on the machine's eselect state (an unread-news menu would
+                # shift the number keys these tests press).
+                patch("gentoo_update.news.unread_items", lambda: []),
             ]
             for p in patchers:
                 p.start()
@@ -149,6 +153,8 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
             patchers = [
                 patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
                 patch.object(runner, "collect_build_times", fake_collect),
+                # Round 12: hermetic — no dependence on the machine's eselect state.
+                patch("gentoo_update.news.unread_items", lambda: []),
             ]
             for p in patchers:
                 p.start()

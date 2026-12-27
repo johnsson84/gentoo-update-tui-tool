@@ -7,6 +7,7 @@ still to come.
 
 from textual.app import App
 
+from gentoo_update import news
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
 from gentoo_update.menu_screen import MenuScreen
 from gentoo_update.settings import load_settings
@@ -33,6 +34,12 @@ class GentooUpdateApp(App):
         # The runner updates it after check-updates (real estimate) and
         # resets it to the default after a successful update-system run.
         self.eta_text: str = DEFAULT_ETA_TEXT
+        # Round 12: unread eselect news items (empty when eselect is missing,
+        # failing, or everything is read — graceful, no crash). Checked at
+        # startup; refreshed after the sync step of check-updates (news
+        # arrives with the tree sync) and after each news read. The main menu
+        # shows a dynamic 'News : N' entry only while this list is non-empty.
+        self.news_items: list[news.NewsItem] = news.unread_items()
 
     def on_mount(self) -> None:
         self.push_screen(MenuScreen())

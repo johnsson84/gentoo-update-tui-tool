@@ -23,9 +23,13 @@ from pathlib import Path
 
 from textual.app import App
 
-from gentoo_update import build_times
+from gentoo_update import build_times, news
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
-from gentoo_update.command_builder import check_updates_commands, update_system_command
+from gentoo_update.command_builder import (
+    check_updates_commands,
+    news_read_command,
+    update_system_command,
+)
 from gentoo_update.error_log import write_error_log
 from gentoo_update.finish_screen import FinishScreen
 from gentoo_update.update_summary import format_summary, parse_pretend_output
@@ -188,12 +192,51 @@ def run_check_updates(app: App) -> None:
             )
     finally:
         capture_path.unlink(missing_ok=True)
+    # Round 12: news arrives with the tree sync — refresh the unread-news
+    # count after a SUCCESSFUL check (the sync step ran). The main menu sits
+    # behind the finish screen and picks the new count up on resume; the News
+    # menu item appears/disappears (and renumbers) accordingly.
+    if error_log_path is None:
+        app.news_items = news.unread_items()
     # Step 6 finish flow: ask back-to-menu or exit. No time summary here —
     # not needed for check-updates (developer decision round 3). On failure the
     # prompt mentions the error-log path that was written (round-4 decision).
     app.push_screen(
         FinishScreen("Check updates finished.", error_log_path=error_log_path, summary=summary)
     )
+
+
+def read_news_item(app: App, number: int) -> None:
+    """Round 12: mark news item ``<number>`` read, then view it via less.
+
+    WHY THE TEMP FILE (developer decision round 12): ``eselect news read``
+    has NO pager of its own, and piping it directly into less risks SIGPIPE
+    killing eselect BEFORE it updates its read-state files — items would stay
+    unread forever. So the item's output goes to a temp file (mkstemp)
+    instead: eselect runs to completion writing the file, then less displays
+    it. Both steps run suspended on the real terminal — the sudo password
+    prompt (when the sudo rules prepend it) works naturally. The temp file is
+    removed afterwards, whatever happens.
+
+    ``number`` is eselect's OWN list position (see news.NewsItem) — passed
+    through verbatim, never renumbered.
+
+    Best-effort by design: if the read command fails (e.g. sudo denied),
+    nothing is displayed and no state is changed by us; the app never retries
+    (its philosophy). The unread list is re-run by the caller (NewsScreen)
+    after this returns.
+    """
+    command = news_read_command(app.settings, is_root=is_root(), number=number)
+    fd, name = tempfile.mkstemp(prefix="gentoo-update-news-", suffix=".txt")
+    path = Path(name)
+    try:
+        with app.suspend():
+            with open(fd, "w", encoding="utf-8") as stdout_file:
+                returncode = subprocess.run(command, stdout=stdout_file).returncode
+            if returncode == 0:
+                subprocess.run(["less", str(path)])
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def run_update_system(app: App) -> None:

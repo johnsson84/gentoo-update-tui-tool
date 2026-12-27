@@ -61,6 +61,10 @@ async def _app_session():
             patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
             patch.object(build_times, "BUILD_TIMES_PATH", Path(tmp) / "build_times.json"),
             patch.object(runner, "collect_build_times", lambda app, *, last_action: None),
+            # Round 12: hermetic — the startup news check must never depend on
+            # the machine's eselect state (an unread-news menu would shift the
+            # number keys these tests press).
+            patch("gentoo_update.news.unread_items", lambda: []),
         ]
         for p in patchers:
             p.start()

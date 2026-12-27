@@ -17,9 +17,20 @@ from textual.widgets import Static
 
 from gentoo_update import runner
 from gentoo_update.command_builder import build_preview_lines, format_preview_block
+from gentoo_update.news_screen import NewsScreen
 from gentoo_update.settings_screen import SettingsScreen
 
-MENU_ITEMS = ["1. Check updates", "2. Update system", "3. Settings", "4. Exit"]
+# Round 12: the menu is DYNAMIC. The base entries, in order; a 'news' entry
+# ('News : N', the developer's format) is inserted at POSITION 2 whenever
+# unread eselect news exists, pushing Update system/Settings/Exit down and
+# renumbering every label. Number-key bindings map to positions in the
+# CURRENT entry list (see action_select_index / the '5' binding).
+_MENU_LABELS = {
+    "check": "Check updates",
+    "update": "Update system",
+    "settings": "Settings",
+    "exit": "Exit",
+}
 
 # Inner width of the menu box (matches the ASCII mockup in SPEC.md).
 _BOX_WIDTH = 22
@@ -68,6 +79,10 @@ class MenuScreen(Screen):
         Binding("2", "select_index(1)", show=False),
         Binding("3", "select_index(2)", show=False),
         Binding("4", "select_index(3)", show=False),
+        # Round 12: with unread news the menu has FIVE entries — '5' selects
+        # the last (Exit). Without the news entry the index is out of range
+        # and the key is simply ignored (action_select_index guards it).
+        Binding("5", "select_index(4)", show=False),
     ]
 
     def __init__(self) -> None:
@@ -100,8 +115,21 @@ class MenuScreen(Screen):
         # Round 6: settings may have changed while the settings screen was
         # open — refresh the live preview on the way back. Round 10: also
         # refresh the ETA box (a check-updates run may have updated it).
+        # Round 12: the news entry may have appeared/disappeared while another
+        # screen was open (news read, or check-updates refreshed the count)
+        # — clamp the selection and re-render the menu from the CURRENT list.
+        self._selected = min(self._selected, max(0, len(self._menu_kinds()) - 1))
+        self._refresh_menu()
         self._refresh_preview()
         self._refresh_eta()
+
+    def _menu_kinds(self) -> list[str]:
+        """The CURRENT menu entries, in order (round 12: dynamic — the
+        'news' entry sits at position 2 only while unread news exists)."""
+        kinds = ["check"]
+        if self.app.news_items:
+            kinds.append("news")
+        return kinds + ["update", "settings", "exit"]
 
     def _render_preview(self) -> str:
         """What each action will actually run, from the real command builder.
@@ -142,40 +170,61 @@ class MenuScreen(Screen):
 
     def _render_menu(self) -> str:
         border = "=" * _BOX_WIDTH
+        kinds = self._menu_kinds()
         lines = [border]
-        for index, item in enumerate(MENU_ITEMS):
-            line = f"= {item}".ljust(_BOX_WIDTH - 1) + "="
+        for index, kind in enumerate(kinds):
+            # Labels are numbered from the CURRENT list — renumbering back
+            # happens automatically when the news entry disappears.
+            label = self._menu_label(kind)
+            line = f"= {index + 1}. {label}".ljust(_BOX_WIDTH - 1) + "="
             if index == self._selected:
                 line = f"[reverse]{line}[/]"
             lines.append(line)
         lines.append(border)
         return "\n".join(lines)
 
+    def _menu_label(self, kind: str) -> str:
+        if kind == "news":
+            # Developer's format (SPEC round 12): "News : N" — the count of
+            # unread items; refreshed after each read.
+            return f"News : {len(self.app.news_items)}"
+        return _MENU_LABELS[kind]
+
     def _refresh_menu(self) -> None:
         self.query_one("#menu-box", Static).update(self._render_menu())
 
     def action_previous(self) -> None:
-        self._selected = (self._selected - 1) % len(MENU_ITEMS)
+        self._selected = (self._selected - 1) % len(self._menu_kinds())
         self._refresh_menu()
 
     def action_next(self) -> None:
-        self._selected = (self._selected + 1) % len(MENU_ITEMS)
+        self._selected = (self._selected + 1) % len(self._menu_kinds())
         self._refresh_menu()
 
     def action_select_index(self, index: int) -> None:
+        # Round 12: number keys map to positions in the CURRENT entry list —
+        # e.g. '2' means the News entry while unread news exists, and
+        # Update system otherwise. Out-of-range presses (e.g. '5' while the
+        # news entry is absent) are ignored.
+        kinds = self._menu_kinds()
+        if not 0 <= index < len(kinds):
+            return
         self._selected = index
         self._refresh_menu()
         self.action_select()
 
     def action_select(self) -> None:
-        item = MENU_ITEMS[self._selected]
-        if item == "4. Exit":
+        kind = self._menu_kinds()[self._selected]
+        if kind == "exit":
             self.app.exit()
-        elif item == "3. Settings":
+        elif kind == "settings":
             # Open the settings screen; going back pops it and returns here
             # (ScreenResume refreshes the preview lines on the way back).
             self.app.push_screen(SettingsScreen(self.app.settings))
-        elif item == "1. Check updates":
+        elif kind == "news":
+            # Round 12: the unread-news submenu (dynamic menu entry).
+            self.app.push_screen(NewsScreen())
+        elif kind == "check":
             runner.run_check_updates(self.app)
-        elif item == "2. Update system":
+        elif kind == "update":
             runner.run_update_system(self.app)

@@ -32,6 +32,10 @@ class TestMenuWiring(unittest.IsolatedAsyncioTestCase):
         with (
             patch("gentoo_update.runner.run_check_updates", fake_check_updates),
             patch("gentoo_update.runner.run_update_system", fake_update_system),
+            # Round 12: hermetic — the startup news check must never depend on
+            # the machine's eselect state (an unread-news menu would shift the
+            # number keys these tests press).
+            patch("gentoo_update.news.unread_items", lambda: []),
         ):
             app = GentooUpdateApp()
             async with app.run_test() as pilot:

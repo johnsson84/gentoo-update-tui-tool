@@ -137,7 +137,11 @@ class TestRunnerWiring(unittest.IsolatedAsyncioTestCase):
             leftover.append(str(capture_path))
             return None  # success
 
-        with patch.object(runner, "_execute", fake_execute):
+        with (
+            patch.object(runner, "_execute", fake_execute),
+            # Round 12: hermetic — no dependence on the machine's eselect state.
+            patch("gentoo_update.news.unread_items", lambda: []),
+        ):
             app = GentooUpdateApp()
             async with app.run_test() as pilot:
                 await pilot.press("1")
