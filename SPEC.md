@@ -2,6 +2,10 @@
 
 TUI app to update Gentoo.
 
+## RELEASE: v1.0 (2026-12-27)
+
+Developer declared v1.0 after testing: `dev` merged into `master` and tagged `v1.0`. All rounds 1-11 included. Future development continues on `dev`; `master` is updated only when the developer explicitly says so.
+
 ## Main menu (first page)
 
 ```
