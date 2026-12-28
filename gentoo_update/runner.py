@@ -23,7 +23,7 @@ from pathlib import Path
 
 from textual.app import App
 
-from gentoo_update import build_times, flatpak, news
+from gentoo_update import build_times, flatpak, news, update_state
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
 from gentoo_update.command_builder import (
     check_updates_commands,
@@ -32,7 +32,7 @@ from gentoo_update.command_builder import (
 )
 from gentoo_update.error_log import write_error_log
 from gentoo_update.finish_screen import FinishScreen
-from gentoo_update.update_summary import format_summary, parse_pretend_output
+from gentoo_update.update_summary import format_summary_wrapped, parse_pretend_output
 
 # SPEC.md round 4: runtime files belong inside the program folder, so the
 # error-log directory is pinned to <program folder>/logs/ regardless of the
@@ -190,12 +190,28 @@ def run_check_updates(app: App) -> None:
         if error_log_path is None and capture_path.exists():
             text = capture_path.read_text(encoding="utf-8", errors="replace")
             names = parse_pretend_output(text)
-            summary = format_summary(names)
+            # Round 18: the finish-screen summary's name list WRAPS at roughly
+            # 2/3 of the console width (pure logic in update_summary);
+            # FinishScreen renders the lines as-is.
+            summary = "\n".join(format_summary_wrapped(names, app.size.width))
+            # Round 18: persist the pending updates across restarts — >=1
+            # update WRITES update_state.json (package list + timestamp); 0
+            # updates CLEARS it (the app never remembers "no updates" across
+            # restarts). A failed check leaves the file untouched.
+            checked = update_state.now_local()
+            if names:
+                update_state.save_state(names, when=checked)
+            else:
+                update_state.clear_state()
             # Round 10: the main screen's ETA box shows the estimate for THIS
             # check's update list: sum of per-package averages from
             # build_times.json, plus how many packages have no entry yet.
+            # Round 18: plus the staleness note (same-session check ->
+            # "[checked HH:MM]").
             app.eta_text = build_times.format_eta_text(
-                build_times.load_build_times(), names
+                build_times.load_build_times(),
+                names,
+                note=update_state.staleness_note(checked, checked),
             )
     finally:
         capture_path.unlink(missing_ok=True)
@@ -285,6 +301,9 @@ def run_update_system(app: App) -> None:
         # default. A failed update records nothing (developer point 4).
         collect_build_times(app, last_action=True)
         app.eta_text = DEFAULT_ETA_TEXT
+        # Round 18: a successful update clears the persisted pending-updates
+        # state (a failed update leaves update_state.json untouched).
+        update_state.clear_state()
     # Step 6 finish flow: the elapsed time must be visible before returning to
     # the main menu (round-3 decision). The shell's own `time` output scrolled
     # by during execution and is covered by the resume redraw, so the app

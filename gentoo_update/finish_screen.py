@@ -72,7 +72,10 @@ class FinishScreen(Screen):
         # the error-log path that was written (None on success).
         self._error_log_path = error_log_path
         # Round 6: check-updates shows what can be updated (count + names,
-        # truncated gracefully); None for update-system runs.
+        # truncated gracefully); None for update-system runs. Round 18: the
+        # summary may be MULTI-LINE — the package-name list is wrapped at
+        # roughly 2/3 of the console width (update_summary
+        # .format_summary_wrapped); each line becomes its own box row.
         self._summary = summary
         self._selected = 0
 
@@ -85,7 +88,8 @@ class FinishScreen(Screen):
     def _lines(self) -> list[str]:
         lines = [self._title]
         if self._summary is not None:
-            lines.append(self._summary)
+            # Round 18: the wrapped summary arrives as multiple lines.
+            lines.extend(self._summary.splitlines())
         if self._duration is not None:
             lines.append(f"Finished in {format_duration(self._duration)}.")
         if self._error_log_path is not None:

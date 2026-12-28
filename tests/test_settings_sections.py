@@ -100,6 +100,7 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
                 # Round 13: hermetic — flatpak detection faked off; the
                 # "Update flatpak" entry would shift the number keys these tests press.
                 patch("gentoo_update.flatpak.binary_present", lambda: False),
+                patch("gentoo_update.update_state.UPDATE_STATE_PATH", Path("/nonexistent-hermetic-update-state.json")),
             ]
             for p in patchers:
                 p.start()
@@ -173,6 +174,7 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
                 # Round 13: hermetic — flatpak detection faked off; the
                 # "Update flatpak" entry would shift the number keys these tests press.
                 patch("gentoo_update.flatpak.binary_present", lambda: False),
+                patch("gentoo_update.update_state.UPDATE_STATE_PATH", Path("/nonexistent-hermetic-update-state.json")),
             ]
             for p in patchers:
                 p.start()

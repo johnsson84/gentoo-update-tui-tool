@@ -10,7 +10,7 @@ import threading
 from textual.app import App
 from textual.message import Message
 
-from gentoo_update import flatpak, news
+from gentoo_update import build_times, flatpak, news, update_state
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
 from gentoo_update.menu_screen import MenuScreen
 from gentoo_update.settings import load_settings
@@ -36,7 +36,21 @@ class GentooUpdateApp(App):
         # Round 10: in-session ETA line shown in the main screen's ETA box.
         # The runner updates it after check-updates (real estimate) and
         # resets it to the default after a successful update-system run.
+        # Round 18: the line ALSO survives restarts — when
+        # update_state.json holds the last successful check's pending
+        # updates (>=1 package), startup restores exactly the same estimate
+        # a fresh check would produce, plus the staleness note. A missing,
+        # corrupt or empty state silently degrades to the default text.
         self.eta_text: str = DEFAULT_ETA_TEXT
+        state = update_state.load_state()
+        if state is not None:
+            self.eta_text = build_times.format_eta_text(
+                build_times.load_build_times(),
+                state["packages"],
+                note=update_state.staleness_note(
+                    state["checked_at"], update_state.now_local()
+                ),
+            )
         # Round 12: unread eselect news items (empty when eselect is missing,
         # failing, or everything is read — graceful, no crash). Checked at
         # startup; refreshed after the sync step of check-updates (news

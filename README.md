@@ -27,7 +27,7 @@ When your system has unread Gentoo news, the menu grows a fifth entry — `2. Ne
 
 ## Features
 
-- **Check updates** — syncs the repository tree, then runs `emerge --pretend` so you see exactly what would change. Afterwards you get a summary of what can be updated and an ETA for the real update.
+- **Check updates** — syncs the repository tree, then runs `emerge --pretend` so you see exactly what would change. Afterwards you get a summary of what can be updated (the package-name list wraps to fit narrow windows) and an ETA for the real update. The pending updates survive an app restart (see below).
 - **eselect news** — unread news items get their own menu entry (`News : N`) whenever there are any. The submenu lists them with eselect's own numbering; selecting one runs `eselect news read` (under sudo when needed) and shows the item in `less`. Reading the last unread item makes the entry disappear. News is checked at startup and after every check-updates run — news arrives with the tree sync.
 - **Update system** — runs the real update, wrapped in `time`, and tells you how long it took when it finishes.
 - **Update flatpak** — when the `flatpak` binary exists, the menu shows `Update flatpak: N available` (or `no updates available`). The entry is always visible when flatpak is installed — it proves flatpak is supported, even with nothing to update. Selecting it runs the real `flatpak update -u` on your terminal.
@@ -95,12 +95,15 @@ Unread news (`eselect news list`) is checked when the app starts and after every
 
 The ETA sums the average of the last five recorded build times for each package that an update would touch. It estimates compile/install time only — repository sync and dependency resolution add a bit on top, so expect the real run to be slightly longer. Packages with no recorded times yet are counted and shown (`+N not recorded packages`); after one successful update they start filling in automatically.
 
+The line also tells you when it was last computed: a check done today appends `[checked 14:32]`; a state from an earlier day appends the date too, in the same `DDMMYYYY` format the error-log filenames use (e.g. `[checked 27122026 09:05]`). A successful check-updates run with pending updates remembers them across restarts via `update_state.json` — so after restarting the app the ETA line still reflects the last successful check, with that staleness note. A check that finds nothing, or a successful update system run, clears it (the app never remembers "no updates" across restarts).
+
 ## Files the app keeps
 
 | File | What it is |
 |---|---|
 | `settings.json` | your settings, saved on every change |
 | `build_times.json` | last 5 merge times per package (`category/package` keys) |
+| `update_state.json` | the last successful check's pending update list + timestamp, so the ETA line survives a restart |
 | `logs/errorlog*.log` | one file per failed run: timestamp, action, exit code, and the exact command (copy-pasteable) |
 
 All of them live in the program folder and are safe to delete — the app recreates them with sensible defaults.

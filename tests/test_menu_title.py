@@ -86,6 +86,7 @@ async def _app_session(width: int = 120):
             patch.object(runner, "collect_build_times", lambda app, *, last_action: None),
             patch("gentoo_update.news.unread_items", lambda: []),
             patch("gentoo_update.flatpak.binary_present", lambda: False),
+            patch("gentoo_update.update_state.UPDATE_STATE_PATH", Path("/nonexistent-hermetic-update-state.json")),
         ]
         for p in patchers:
             p.start()

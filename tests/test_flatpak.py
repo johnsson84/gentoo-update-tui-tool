@@ -264,6 +264,7 @@ dependence faked."""
                         lambda: list(self._news_items),
                     ),
                     patch("gentoo_update.flatpak.binary_present", self.binary_present),
+                    patch("gentoo_update.update_state.UPDATE_STATE_PATH", Path("/nonexistent-hermetic-update-state.json")),
                     patch("gentoo_update.flatpak.check_updates", self.check_updates),
                 ):
                     app = GentooUpdateApp()
@@ -501,6 +502,7 @@ class FlatpakSettingsTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(settings_module, "SETTINGS_PATH", settings_path),
                 patch("gentoo_update.news.unread_items", lambda: []),
                 patch("gentoo_update.flatpak.binary_present", lambda: False),
+                patch("gentoo_update.update_state.UPDATE_STATE_PATH", Path("/nonexistent-hermetic-update-state.json")),
             ):
                 app = GentooUpdateApp()
                 async with app.run_test() as pilot:

@@ -236,7 +236,11 @@ def humanize_duration(seconds: float) -> str:
     return f"{secs} sec"
 
 
-def format_eta_text(data: dict[str, list[float]], atoms: list[str]) -> str:
+def format_eta_text(
+    data: dict[str, list[float]],
+    atoms: list[str],
+    note: str | None = None,
+) -> str:
     """The main-screen ETA line for a check-updates run's update list.
 
     - Empty update list: "Next emerge update ETA: no updates available"
@@ -244,13 +248,21 @@ def format_eta_text(data: dict[str, list[float]], atoms: list[str]) -> str:
       times yet" (the "(+N not recorded)" suffix would be 100% redundant)
     - Otherwise: "Next emerge update ETA: <humanized total>" plus
       " (+N not recorded packages)" when some packages have no entry.
+
+    Round 18: ``note`` (the update_state staleness note, e.g.
+    "[checked 14:32]") is appended at the end of the line — same single
+    line, same style. None -> no note (the default-state line never has one).
     """
     if not atoms:
-        return "Next emerge update ETA: no updates available"
-    total, recorded, unknown = estimate_totals(data, atoms)
-    if recorded == 0:
-        return "Next emerge update ETA: no recorded build times yet"
-    text = f"Next emerge update ETA: {humanize_duration(total)}"
-    if unknown:
-        text += f" (+{unknown} not recorded packages)"
+        text = "Next emerge update ETA: no updates available"
+    else:
+        total, recorded, unknown = estimate_totals(data, atoms)
+        if recorded == 0:
+            text = "Next emerge update ETA: no recorded build times yet"
+        else:
+            text = f"Next emerge update ETA: {humanize_duration(total)}"
+            if unknown:
+                text += f" (+{unknown} not recorded packages)"
+    if note:
+        text += f" {note}"
     return text

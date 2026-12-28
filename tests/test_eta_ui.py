@@ -11,6 +11,7 @@ Run from the project root with:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
+import datetime
 import html
 import re
 import sys
@@ -25,8 +26,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from gentoo_update import build_times  # noqa: E402
 from gentoo_update import runner  # noqa: E402
 from gentoo_update import settings as settings_module  # noqa: E402
+from gentoo_update import update_state  # noqa: E402
 from gentoo_update.app import GentooUpdateApp  # noqa: E402
 from gentoo_update.menu_screen import MenuScreen  # noqa: E402
+from rich.markup import escape  # noqa: E402
 from textual.widgets import Static  # noqa: E402
 
 
@@ -52,14 +55,31 @@ def _svg_text_items(app) -> list[tuple[float, str]]:
     return items
 
 
+#: Round 18: the staleness-note clock is PINNED in these tests so the
+#: "[checked HH:MM]" suffix is deterministic (the note itself is covered in
+#: tests/test_update_state.py).
+PINNED_NOW = datetime.datetime(
+    2026, 12, 28, 14, 32, tzinfo=datetime.timezone(datetime.timedelta(hours=1))
+)
+PINNED_NOTE = "[checked 14:32]"
+# Round 18: the ETA box escapes Rich markup (menu_screen._render_eta), so the
+# rendered box shows the escaped form of the note; app.eta_text stays raw.
+ESCAPED_NOTE = escape(PINNED_NOTE)
+
+
 @asynccontextmanager
 async def _app_session():
-    """Headless app with settings.json and build_times.json redirected to a
-    temp file; runner execution and qlop collection stubbed out."""
+    """Headless app with settings.json, build_times.json and update_state.json
+    redirected to temp files; runner execution and qlop collection stubbed
+    out; the staleness-note clock pinned (round 18)."""
     with tempfile.TemporaryDirectory() as tmp:
         patchers = [
             patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
             patch.object(build_times, "BUILD_TIMES_PATH", Path(tmp) / "build_times.json"),
+            # Round 18: hermetic — the persisted pending-updates state must
+            # never leak in from the developer's real update_state.json.
+            patch.object(update_state, "UPDATE_STATE_PATH", Path(tmp) / "update_state.json"),
+            patch.object(update_state, "now_local", lambda: PINNED_NOW),
             patch.object(runner, "collect_build_times", lambda app, *, last_action: None),
             # Round 12: hermetic — the startup news check must never depend on
             # the machine's eselect state (an unread-news menu would shift the
@@ -108,15 +128,20 @@ class EtaBoxTest(unittest.IsolatedAsyncioTestCase):
                 await pilot.press("1")  # check updates (stubbed)
                 await pilot.pause()
                 # foo average 150 → "2 min"; bar unrecorded → (+1 ...).
+                # Round 18: the line carries the staleness note (pinned clock).
                 self.assertEqual(
-                    app.eta_text, "Next emerge update ETA: 2 min (+1 not recorded packages)"
+                    app.eta_text,
+                    f"Next emerge update ETA: 2 min (+1 not recorded packages) {PINNED_NOTE}",
                 )
                 # Back to the menu → the ETA box shows the new text.
                 await pilot.press("escape")
                 await pilot.pause()
                 self.assertIsInstance(app.screen, MenuScreen)
                 eta = _static_content(app.screen.query_one("#eta-box"))
-                self.assertIn("Next emerge update ETA: 2 min (+1 not recorded packages)", eta)
+                self.assertIn(
+                    f"Next emerge update ETA: 2 min (+1 not recorded packages) {ESCAPED_NOTE}",
+                    eta,
+                )
 
     async def test_check_updates_with_no_updates_available(self):
         def fake_execute(app, commands, action, **kwargs):
@@ -129,7 +154,11 @@ class EtaBoxTest(unittest.IsolatedAsyncioTestCase):
             async with _app_session() as (app, pilot):
                 await pilot.press("1")
                 await pilot.pause()
-                self.assertEqual(app.eta_text, "Next emerge update ETA: no updates available")
+                # Round 18: check-derived lines carry the staleness note too.
+                self.assertEqual(
+                    app.eta_text,
+                    f"Next emerge update ETA: no updates available {PINNED_NOTE}",
+                )
 
     async def test_successful_update_system_resets_eta(self):
         async with _app_session() as (app, pilot):

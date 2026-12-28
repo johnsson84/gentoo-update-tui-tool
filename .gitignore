@@ -11,7 +11,8 @@ dist/
 .mypy_cache/
 .ruff_cache/
 
-# App runtime data (settings, build times and error logs are created at runtime)
+# App runtime data (settings, build times, pending-update state and error logs are created at runtime)
 settings.json
 build_times.json
+update_state.json
 logs/
