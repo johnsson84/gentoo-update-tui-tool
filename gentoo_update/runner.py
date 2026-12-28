@@ -25,6 +25,7 @@ from textual.app import App
 
 from gentoo_update import build_times, flatpak, news, update_state
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
+from gentoo_update.settings import save_settings
 from gentoo_update.command_builder import (
     check_updates_commands,
     news_read_command,
@@ -304,6 +305,13 @@ def run_update_system(app: App) -> None:
         # Round 18: a successful update clears the persisted pending-updates
         # state (a failed update leaves update_state.json untouched).
         update_state.clear_state()
+        # Round 22: a successful update clears the exclude field — exclusions
+        # are a per-update action, not a standing setting (developer decision
+        # 2026-12-28). A failed update leaves the field untouched. Guarded so
+        # an already-empty field causes no write.
+        if app.settings.get("exclude_packages"):
+            app.settings["exclude_packages"] = ""
+            save_settings(app.settings)
     # Step 6 finish flow: the elapsed time must be visible before returning to
     # the main menu (round-3 decision). The shell's own `time` output scrolled
     # by during execution and is covered by the resume redraw, so the app

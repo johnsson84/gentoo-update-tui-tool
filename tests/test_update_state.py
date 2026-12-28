@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gentoo_update import build_times  # noqa: E402
 from gentoo_update import runner  # noqa: E402
+from gentoo_update import settings as settings_module  # noqa: E402
 from gentoo_update import update_state  # noqa: E402
 from gentoo_update.app import GentooUpdateApp  # noqa: E402
 from gentoo_update.update_summary import format_summary_wrapped  # noqa: E402
@@ -43,6 +44,9 @@ def _hermetic_patches(tmp: Path):
     return [
         patch.object(update_state, "UPDATE_STATE_PATH", tmp / "update_state.json"),
         patch.object(build_times, "BUILD_TIMES_PATH", tmp / "build_times.json"),
+        # Round 22: a successful Update system now clears the exclude field via
+        # save_settings — keep it away from the developer's real settings.json.
+        patch.object(settings_module, "SETTINGS_PATH", tmp / "settings.json"),
         patch("gentoo_update.news.unread_items", lambda: []),
         patch("gentoo_update.flatpak.binary_present", lambda: False),
     ]
@@ -146,6 +150,9 @@ class TestRunnerStateRules(unittest.TestCase):
         self.patches = [
             patch.object(update_state, "UPDATE_STATE_PATH", tmp / "update_state.json"),
             patch.object(build_times, "BUILD_TIMES_PATH", tmp / "build_times.json"),
+            # Round 22: a successful Update system now clears the exclude field
+            # via save_settings — keep it away from the real settings.json.
+            patch.object(settings_module, "SETTINGS_PATH", tmp / "settings.json"),
             patch.object(runner, "collect_build_times", lambda app, *, last_action: None),
             patch("gentoo_update.news.unread_items", lambda: []),
             patch("gentoo_update.flatpak.binary_present", lambda: False),
@@ -247,6 +254,66 @@ class TestRunnerStateRules(unittest.TestCase):
 
             asyncio.run(drive())
         self.assertEqual(self._state_path().read_text(encoding="utf-8"), before)
+
+    # -- Round 22: the exclude field is a per-update action ----------------
+
+    def test_successful_update_clears_exclude_field(self):
+        # Round 22 (developer): a successful Update system clears the exclude
+        # field — exclusions are a per-update action, not a standing setting.
+        # No state is seeded here, so Update system sits at menu position 2.
+        settings_module.save_settings(
+            {"exclude_packages": "app-portage/gcc, dev-lang/python"}
+        )
+        in_memory: list[str] = []
+        with patch.object(
+            runner, "_execute", lambda app, commands, action, **kw: None
+        ):
+            app = GentooUpdateApp()
+
+            async def drive():
+                async with app.run_test() as pilot:
+                    await pilot.press("2")  # update system (stubbed success)
+                    await pilot.pause()
+                    await pilot.press("escape")
+                    await pilot.pause()
+
+            asyncio.run(drive())
+            in_memory.append(app.settings["exclude_packages"])
+        # Cleared in the live settings dict AND in the persisted file.
+        self.assertEqual(in_memory, [""])
+        self.assertEqual(settings_module.load_settings()["exclude_packages"], "")
+
+    def test_failed_update_keeps_exclude_field(self):
+        # A failed update must leave the exclude field untouched — the user
+        # may want to retry with the same exclusions.
+        settings_module.save_settings({"exclude_packages": "app-portage/gcc"})
+        with patch.object(
+            runner,
+            "_execute",
+            lambda app, commands, action, **kw: Path("/tmp/hermetic-error.log"),
+        ):
+            app = GentooUpdateApp()
+
+            async def drive():
+                async with app.run_test() as pilot:
+                    await pilot.press("2")  # update system (stubbed failure)
+                    await pilot.pause()
+                    await pilot.press("escape")
+                    await pilot.pause()
+
+            asyncio.run(drive())
+        self.assertEqual(
+            settings_module.load_settings()["exclude_packages"], "app-portage/gcc"
+        )
+
+    def test_check_updates_does_not_clear_exclude_field(self):
+        # Only Update system clears the field — a check-updates run must keep
+        # the exclusions so the user can re-check before committing to update.
+        settings_module.save_settings({"exclude_packages": "app-portage/gcc"})
+        self._run_check(PRETEND_OUTPUT)
+        self.assertEqual(
+            settings_module.load_settings()["exclude_packages"], "app-portage/gcc"
+        )
 
 
 class TestStartupEtaFromState(unittest.IsolatedAsyncioTestCase):

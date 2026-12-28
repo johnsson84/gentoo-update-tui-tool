@@ -372,6 +372,16 @@ Options:
 - Tests: `tests/test_updates_screen.py` — the `_row_texts` helper now filters dash-only rows out (they are display chrome, like the '=' borders); new `_separator_rows` helper; three new tests (exactly one separator spanning the inner width, no separator without package rows, navigation skips the separator). Tests: 262 (was 259).
 - **Hermeticity fix (same day, developer-reported):** `test_toggle_exclude_pure_logic` called `toggle_exclude()` — which saves via the module-level `SETTINGS_PATH` — WITHOUT patching that path, so every suite run overwrote the developer's real `settings.json` (its final asserted state, `dev-lang/python`, landed in the live exclude field). The test now patches `SETTINGS_PATH` to a temp dir like every other test. Verified: `settings.json`/`update_state.json`/`build_times.json` are byte-identical (md5) across full suite runs. Lesson recorded in AGENTS.md: any test touching a function that saves state must patch the corresponding *_PATH constant.
 
+## Developer decisions 2026-12-28 (round 22) — the exclude field is a per-update action
+
+- **A successful Update system clears the exclude field.** Developer decision: exclusions are a per-update action, not a standing setting — this closes the "forgotten exclusion" trap (a package excluded once would otherwise stay excluded forever, invisible to every future check). Rules: successful Update system -> field cleared (live settings dict + persisted file); failed update -> field untouched (retry with the same exclusions stays possible); check-updates -> field untouched (the user may want to re-check before committing).
+
+## Implementation notes: round 22 (2026-12-28, manager session)
+
+- `runner.py` `run_update_system` success branch: after `update_state.clear_state()`, clears `app.settings["exclude_packages"]` and calls `save_settings` — guarded so an already-empty field causes no write. The main-menu preview lines pick the change up via the existing `on_screen_resume` refresh.
+- **Hermeticity fixes (same round):** the new `save_settings` call made three test setups leak-prone (they drove the update-success path without patching `SETTINGS_PATH`): `test_finish_flow.py` (both helpers now use a temp-dir `SETTINGS_PATH`), `test_update_state.py` (`_hermetic_patches` + `TestRunnerStateRules.setUp` now patch `SETTINGS_PATH`). Verified: all three state files md5-identical across suite runs.
+- Tests: new `TestRunnerStateRules` cases — successful update clears the field (live dict + file), failed update keeps it, check-updates keeps it. Tests: 265 (was 262).
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).

@@ -17,6 +17,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gentoo_update import runner  # noqa: E402
+from gentoo_update import settings as settings_module  # noqa: E402
 from gentoo_update.app import GentooUpdateApp  # noqa: E402
 from gentoo_update.finish_screen import FinishScreen, format_duration  # noqa: E402
 from gentoo_update.menu_screen import MenuScreen  # noqa: E402
@@ -62,6 +63,11 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
             pass
 
         with (
+            # Round 22 hermeticity: a successful Update system now clears the
+            # exclude field via save_settings — SETTINGS_PATH must point at a
+            # writable temp file or the test would overwrite the developer's
+            # real settings.json.
+            tempfile.TemporaryDirectory() as tmp,
             patch.object(runner, "_execute", fake_execute),
             patch.object(runner, "collect_build_times", fake_collect),
             # Round 12: hermetic — the startup news check must never depend on
@@ -72,6 +78,7 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
             # "Update flatpak" entry would shift the number keys these tests press.
             patch("gentoo_update.flatpak.binary_present", lambda: False),
             patch("gentoo_update.update_state.UPDATE_STATE_PATH", Path("/nonexistent-hermetic-update-state.json")),
+            patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
         ):
             app = GentooUpdateApp()
             async with app.run_test() as pilot:
@@ -94,6 +101,9 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
             calls.append(last_action)
 
         with (
+            # Round 22 hermeticity: the success case clears the exclude field
+            # via save_settings — keep it away from the real settings.json.
+            tempfile.TemporaryDirectory() as tmp,
             patch.object(runner, "_execute", lambda app, commands, action, **kw: execute_result),
             patch.object(runner, "collect_build_times", fake_collect),
             # Round 12: hermetic — no dependence on the machine's eselect state.
@@ -102,6 +112,7 @@ class TestFinishFlowNavigation(unittest.IsolatedAsyncioTestCase):
             # "Update flatpak" entry would shift the number keys these tests press.
             patch("gentoo_update.flatpak.binary_present", lambda: False),
             patch("gentoo_update.update_state.UPDATE_STATE_PATH", Path("/nonexistent-hermetic-update-state.json")),
+            patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"),
         ):
             app = GentooUpdateApp()
             async with app.run_test() as pilot:

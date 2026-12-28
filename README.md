@@ -33,7 +33,7 @@ When your system has unread Gentoo news, the menu grows a fifth entry — `2. Ne
 - **Update system** — runs the real update, wrapped in `time`, and tells you how long it took when it finishes.
 - **Update flatpak** — when the `flatpak` binary exists, the menu shows `Update flatpak: N available` (or `no updates available`). The entry is always visible when flatpak is installed — it proves flatpak is supported, even with nothing to update. Selecting it runs the real `flatpak update -u` on your terminal.
 - **Settings-driven commands** — every emerge flag is a checkbox; the app assembles the command from them. Short forms are used in the display (`-avuDN`), unambiguous long forms are what actually run.
-- **Exclude packages** — a comma-separated field; whatever you put there is passed to emerge as `--exclude`.
+- **Exclude packages** — a comma-separated field; whatever you put there is passed to emerge as `--exclude`. Exclusions are a per-update action: a successful Update system clears the field automatically, so a forgotten exclusion can never silently skip a package forever.
 - **Build-time tracking** — after every successful update, the app records how long each package took to merge (via `qlop`) and keeps the last 5 measurements per package in `build_times.json`. The ETA is the sum of per-package averages, so one weird measurement can't ruin your estimate.
 - **Smart sudo** — running as root? No sudo anywhere. Running as a user with the sudo option on? `sudo` is prepended exactly where it's needed (sync, real updates, and reading news — never the pretend check).
 - **eix-aware** — if `eix-sync` is installed, it's used for the sync step (it keeps your eix cache fresh too); otherwise the app falls back to `emerge --sync` silently.
@@ -78,7 +78,7 @@ When you pick **Check updates** or **Update system**, the app suspends itself an
 | New use (`-N`) | reinstalls packages whose USE flags changed |
 | Changed use (`--changed-use`) | reinstalls packages when their USE flags changed (newer portage spelling) |
 | Sudo | prepend `sudo` where privileges are needed (ignored when running as root) |
-| Exclude packages | comma-separated list passed to emerge as `--exclude` |
+| Exclude packages | comma-separated list passed to emerge as `--exclude`; cleared automatically after a successful Update system |
 | Record build times (qlop) | one-off: imports your existing emerge.log history into `build_times.json` — handy when starting fresh on a machine that already has history |
 | Auto-confirm (-y) (flatpak) | when on, appends `-y` to the flatpak update so it never asks; off by default, so you answer the Y/n prompt yourself |
 
