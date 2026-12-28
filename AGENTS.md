@@ -9,6 +9,12 @@
 - These rules apply to EVERY agent session working on this project — manager and workers alike.
 - If the developer tells more rules, add them here.
 
+## Manager workflow (how the manager session coordinates worker sessions)
+- One worker session per round of implementation; the manager briefs it with a self-contained prompt and ends the brief with "If anything is ambiguous, STOP and ask — do not loop or improvise".
+- The manager MUST proactively detect worker completion: right after creating a worker session, call `introspection.wait_for_session` on it (this blocks until the worker goes idle and relays any question it asks to the user). Never wait for the developer to prompt the check — developer rule, 2026-12-28: "This should work automatically and I think you should do a check between 30 to 60 seconds."
+- After the worker goes idle, the manager verifies independently (runs the full test suite, reviews the diff, checks branch state) before reporting to the developer.
+- Worker sessions are archived after their round is verified; a fresh worker session is created per round.
+
 ## Project layout
 - `SPEC.md` — the functional specification (what to build). Keep it up to date as decisions are made; never delete core information written by the developer.
 - This file (`AGENTS.md`) holds only the working rules for agents.
