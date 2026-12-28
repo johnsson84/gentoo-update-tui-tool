@@ -216,7 +216,9 @@ class TestRunnerStateRules(unittest.TestCase):
 
             async def drive():
                 async with app.run_test() as pilot:
-                    await pilot.press("2")  # update system (stubbed success)
+                    # Round 20: a persisted state adds the 'Show updates'
+                    # entry at position 2, shifting Update system to position 3.
+                    await pilot.press("3")  # update system (stubbed success)
                     await pilot.pause()
                     await pilot.press("escape")
                     await pilot.pause()
@@ -236,7 +238,9 @@ class TestRunnerStateRules(unittest.TestCase):
 
             async def drive():
                 async with app.run_test() as pilot:
-                    await pilot.press("2")  # update system (stubbed failure)
+                    # Round 20: a persisted state adds the 'Show updates'
+                    # entry at position 2, shifting Update system to position 3.
+                    await pilot.press("3")  # update system (stubbed failure)
                     await pilot.pause()
                     await pilot.press("escape")
                     await pilot.pause()

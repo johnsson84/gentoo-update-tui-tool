@@ -15,10 +15,11 @@ from textual.events import Resize, ScreenResume
 from textual.screen import Screen
 from textual.widgets import Static
 
-from gentoo_update import runner
+from gentoo_update import runner, update_state
 from gentoo_update.command_builder import build_preview_lines, format_preview_block
 from gentoo_update.news_screen import NewsScreen
 from gentoo_update.settings_screen import SettingsScreen
+from gentoo_update.updates_screen import UpdatesScreen
 
 # Round 12: the menu is DYNAMIC. The base entries, in order; a 'news' entry
 # ('News : N', the developer's format) is inserted at POSITION 2 whenever
@@ -29,6 +30,9 @@ from gentoo_update.settings_screen import SettingsScreen
 # action_select_index / the '5' and '6' bindings).
 _MENU_LABELS = {
     "check": "Check updates",
+    # Round 20: visible ONLY while the persisted update state holds >=1
+    # package (update_state.json) — inserted directly after 'check'.
+    "show_updates": "Show updates",
     "update": "Update system",
     "settings": "Settings",
     "exit": "Exit",
@@ -36,6 +40,15 @@ _MENU_LABELS = {
 
 # Inner width of the menu box (matches the ASCII mockup in SPEC.md).
 _BOX_WIDTH = 22
+
+
+def _pending_updates_present() -> bool:
+    """Round 20: True while the persisted update state holds >=1 package.
+
+    The state FILE is the single source of truth (load_state already degrades
+    missing/corrupt/empty-list to None) — the same source the startup ETA
+    line uses, so the menu entry and the ETA line can never disagree."""
+    return update_state.load_state() is not None
 
 
 # Round 16 (developer): the main-menu title is the developer-supplied
@@ -122,6 +135,10 @@ class MenuScreen(Screen):
         # Round 13: with the flatpak entry too (and news), the menu has SIX
         # entries — '6' selects Exit; out-of-range presses are ignored.
         Binding("6", "select_index(5)", show=False),
+        # Round 20: with the 'Show updates' entry too (and news + flatpak),
+        # the menu has SEVEN entries — '7' selects Exit; out-of-range
+        # presses are ignored (action_select_index guards them).
+        Binding("7", "select_index(6)", show=False),
     ]
 
     def __init__(self) -> None:
@@ -189,6 +206,13 @@ class MenuScreen(Screen):
         'flatpak' entry sits directly after Update system whenever the flatpak
         binary is present, regardless of the update count)."""
         kinds = ["check"]
+        if _pending_updates_present():
+            # Round 20: directly after 'Check updates' (developer-approved
+            # position). Source of truth: the state FILE itself — so the entry
+            # appears/disappears exactly with the persisted state (check
+            # writes it, a successful update-system clears it, corrupt/empty
+            # degrades to hidden).
+            kinds.append("show_updates")
         if self.app.news_items:
             kinds.append("news")
         kinds.append("update")
@@ -309,6 +333,10 @@ class MenuScreen(Screen):
         elif kind == "news":
             # Round 12: the unread-news submenu (dynamic menu entry).
             self.app.push_screen(NewsScreen())
+        elif kind == "show_updates":
+            # Round 20: the pending-updates list ('e' toggles the exclude
+            # field; Enter on a package row is a deliberate no-op).
+            self.app.push_screen(UpdatesScreen())
         elif kind == "flatpak":
             # Round 13: the real `flatpak update -u` (+ -y when the settings
             # toggle is on) — a single action, no submenu (unlike news).

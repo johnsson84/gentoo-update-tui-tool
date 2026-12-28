@@ -23,11 +23,12 @@ Update system: sudo emerge -avuDN @world
 
 The two lines at the bottom always show the real commands the app would run, built from your current settings. No surprises.
 
-When your system has unread Gentoo news, the menu grows a fifth entry — `2. News : N` (N = how many) — and everything below it shifts down. The number keys always map to the menu as it is on screen.
+When your system has unread Gentoo news, the menu grows a fifth entry — `2. News : N` (N = how many) — and everything below it shifts down. And when a check has left pending updates behind (they survive a restart), a `Show updates` entry appears directly after Check updates. The number keys always map to the menu as it is on screen.
 
 ## Features
 
 - **Check updates** — syncs the repository tree, then runs `emerge --pretend` so you see exactly what would change. Afterwards you get a summary of what can be updated (the package-name list wraps to fit narrow windows) and an ETA for the real update. The pending updates survive an app restart (see below).
+- **Show updates** — appears whenever pending updates are remembered: one row per package (`category/name`, no versions, in check order). Press **'e'** to add or remove the highlighted package from your exclude list — instant, saved like every other settings change. Enter deliberately does nothing on a package row, so nothing gets excluded by accident; packages that are already excluded carry an `[e]` prefix. The entry disappears when a successful Update system clears the state.
 - **eselect news** — unread news items get their own menu entry (`News : N`) whenever there are any. The submenu lists them with eselect's own numbering; selecting one runs `eselect news read` (under sudo when needed) and shows the item in `less`. Reading the last unread item makes the entry disappear. News is checked at startup and after every check-updates run — news arrives with the tree sync.
 - **Update system** — runs the real update, wrapped in `time`, and tells you how long it took when it finishes.
 - **Update flatpak** — when the `flatpak` binary exists, the menu shows `Update flatpak: N available` (or `no updates available`). The entry is always visible when flatpak is installed — it proves flatpak is supported, even with nothing to update. Selecting it runs the real `flatpak update -u` on your terminal.
@@ -61,7 +62,7 @@ That's it. The launcher script works from any directory. If the virtualenv ever 
 
 ## Using it
 
-Navigate with the arrow keys or the number keys (1–4, plus one more when the `News` entry appears, plus the `Update flatpak` entry when flatpak is installed — the number keys always map to the menu as it is on screen). In the settings screen, space toggles a checkbox, Enter activates a row, Escape goes back.
+Navigate with the arrow keys or the number keys (1–4, plus one more when the `News` entry appears, plus the `Update flatpak` entry when flatpak is installed, plus `Show updates` whenever pending updates are remembered — the number keys always map to the menu as it is on screen). In the settings screen, space toggles a checkbox, Enter activates a row, Escape goes back. On the Show updates screen, 'e' toggles a package in and out of the exclude list; Escape goes back from anywhere, Enter only activates the Return row.
 
 When you pick **Check updates** or **Update system**, the app suspends itself and the command runs directly on your terminal — so emerge's own prompts, colors and progress behave exactly like a normal command line, and you can scroll back through the output. When it's done, the app offers to return to the menu or exit.
 
