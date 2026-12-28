@@ -320,6 +320,29 @@ Options:
 - **Startup ETA-from-state (`app.py`):** `GentooUpdateApp.__init__` loads the state; when it holds >=1 package the ETA line is rebuilt through the exact same `build_times.format_eta_text` path a fresh check uses (same estimate, same "+N not recorded packages" part) plus the note computed against the current local time. An empty packages list counts as no state (the "never remember no-updates" rule holds even against a hand-edited file).
 - Tests: 231 (was 202) — new `tests/test_update_state.py` (29): staleness note (same-day/older-day/midnight-boundary/missing), storage round-trip + corrupt/wrong-shape/empty degradation, the runner write/clear/keep-on-failure rules for both actions, startup ETA-from-state (estimate + "+N", older-day date note, no-recorded-times, corrupt, empty), and the wrap logic (narrow/wide, truncation interplay, over-long names, 2/3 budget). `tests/test_eta_ui.py` expectations updated deliberately for the note (clock pinned via a patched `update_state.now_local`; the rendered box shows the Rich-escaped note). All app-level test files patch `update_state.UPDATE_STATE_PATH` hermetically.
 
+## Developer decisions 2026-12-28 (round 19)
+
+- **Finish-screen summary gets its own visual card (option A, developer-approved mockup).** On the check-updates finish screen the box looked crowded: title line, wrapped package summary lines and the menu items ran together. The summary block is now delimited by TWO separator rows — one between the "Check updates finished." line and the first summary line, one between the last summary line and the first menu item ("1. Main menu"). The no-updates case ("No updates available.") gets the same treatment for symmetry. The update-system finish screen has no summary block and is rendered EXACTLY as before — no separators there. Approved mockup:
+
+  ```
+  ============================
+  = Check updates finished.
+  = ------------------------ =
+  = 5 package(s) can be updated: sys-block/io-scheduler-udev-rules-3, dev-qt/qtbase-6.12.1-r3
+  = sys-kernel/gentoo-kernel-bin-6.18.71_p1, ...
+  = ------------------------ =
+  = 1. Main menu
+  = 2. Exit
+  ============================
+  ```
+
+## Implementation notes: round 19 (2026-12-28)
+
+- **Separator rows (`finish_screen.py` only):** `FinishScreen._render_box` inserts the two separator rows when a summary is present (check-updates). The separators reuse the EXISTING box row format (`"= {text}".ljust(width - 1) + "="` — same prefix, padding and trailing "=" as every other row; no new CSS), with the text being a dash run whose length equals the box's inner content width (derived from the same `max(len(text))` the box width is computed from — no magic number). No new public API; `_lines()` is unchanged.
+- **JUDGMENT CALL (glyph):** the brief said the separators must "match the existing box border style (the '=' rows)", while the approved mockup shows dash rows (`= ---- =`) inside the box. The MOCKUP was followed: dash separators, drawn through the exact same row-format mechanism as the '=' border rows. All-'=' separators would be indistinguishable from the box borders (the box would look like three stacked boxes), whereas the dash run gives the intended in-box visual card. One-character change if the developer prefers '='.
+- **Tests:** tests/test_update_summary.py — new module-level helper `_separator_row_indexes` (finds rows whose inner content is dashes only) and new class `TestFinishSummarySeparators` (with-packages, wrapped multi-line, no-updates: exactly two separators, one directly under the title line and one directly above "1. Main menu"; update-system: zero separators), plus one runner-wired test asserting two separators on the real check-updates path for both capture cases. Tests: 236 (was 231).
+- README unchanged: this is a pure in-app layout tweak; no user-facing description changes.
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).

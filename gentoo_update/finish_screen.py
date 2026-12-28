@@ -97,15 +97,37 @@ class FinishScreen(Screen):
         return lines
 
     def _render_box(self) -> str:
-        texts = self._lines() + OPTIONS
+        body = self._lines()
+        if self._summary is not None:
+            # Round 19 (Option A, developer-approved mockup): the check-updates
+            # summary block gets its own visual card — two separator rows, one
+            # above the first summary line and one below the last (between it
+            # and the title / the menu items). The separators are drawn with the
+            # SAME line format the box already uses for its rows ("= " prefix,
+            # same padding, trailing "="), so nothing new is styled; the dash
+            # run spans the box's inner content width. Only the check-updates
+            # screen has a summary — the update-system finish screen renders
+            # exactly as before.
+            inner = max(len(text) for text in body + OPTIONS)
+            separator = "-" * inner
+            count = len(self._summary.splitlines())
+            body = [
+                *body[:1],
+                separator,
+                *body[1 : 1 + count],
+                separator,
+                *body[1 + count :],
+            ]
+        texts = body + OPTIONS
         width = max(len(text) for text in texts) + 4
         border = "=" * width
         rendered = [border]
         # Title/duration lines are plain info; the options are selectable.
+        first_option = len(texts) - len(OPTIONS)
         for index, text in enumerate(texts):
-            is_option = index >= len(self._lines())
+            is_option = index >= first_option
             line = f"= {text}".ljust(width - 1) + "="
-            if is_option and (index - len(self._lines())) == self._selected:
+            if is_option and (index - first_option) == self._selected:
                 line = f"[reverse]{line}[/]"
             rendered.append(line)
         rendered.append(border)
