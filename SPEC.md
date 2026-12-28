@@ -362,6 +362,15 @@ Options:
 - **Existing tests updated (geometry only):** two tests in `tests/test_update_state.py` (`test_successful_update_clears_state`, `test_failed_update_leaves_state_untouched`) save state before pressing a number key; with the new entry at position 2, Update system moved to position 3 — the presses were updated (same precedent as the round-13/14 navigation-test updates).
 - **Tests:** new `tests/test_updates_screen.py` (23): item visibility (absent/empty/corrupt/present), menu order + renumbering, number-key mapping with the item present (alone and with the news entry; out-of-range '6'/'7' ignored), row rendering (bare names via the shared normalizer incl. `::repo` suffixes, state-file order, `[e]` markers with/without spaces around commas, hint line, return row), 'e' add/remove round-trip through settings (live dict + persisted file), duplicate names toggle as one entry, the documented bare-name matching rule, Enter-on-package-row no-op, Enter-on-Return/Escape/wrap navigation, and preview-line refresh after toggle (both directions). Tests: 259 (was 236).
 
+## Developer decisions 2026-12-28 (round 21) — separator on the Show updates screen
+
+- **Dash separator between the package rows and the 'Return to main menu' row** on the Show updates screen — the same mechanism the finish screen uses (round 19). Display-only: it is NOT part of the selectable row model, so arrow-key navigation skips it (verified by test). Drawn only when there is at least one package row to separate from (a degraded/empty state shows just the return row, no separator).
+
+## Implementation notes: round 21 (2026-12-28, manager session)
+
+- `updates_screen.py` `_render_box()` builds an (text, selectable-index) entry list: package rows, one `"-" * inner` separator row (selectable=None), then the return row. The selection model (`_row_texts()` / `_selected`) is unchanged — navigation, Enter-no-op-on-packages, and 'e'-on-return-row no-op all behave exactly as in round 20; only the rendering gained a row.
+- Tests: `tests/test_updates_screen.py` — the `_row_texts` helper now filters dash-only rows out (they are display chrome, like the '=' borders); new `_separator_rows` helper; three new tests (exactly one separator spanning the inner width, no separator without package rows, navigation skips the separator). Tests: 262 (was 259).
+
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).

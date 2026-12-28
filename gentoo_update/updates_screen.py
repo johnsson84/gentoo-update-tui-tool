@@ -143,12 +143,27 @@ class UpdatesScreen(Screen):
 
     def _render_box(self) -> str:
         rows = self._row_texts()
-        width = max(len(text) for text in rows) + 4
+        n_packages = len(self._packages)
+        # Round 21 (developer): separate the package rows from the return row
+        # with a dash separator — the same mechanism the finish screen uses
+        # (round 19). The separator is display-only: it is NOT part of the
+        # selectable row model, so navigation never lands on it. Only drawn
+        # when there is at least one package row to separate.
+        if n_packages:
+            inner = max(len(text) for text in rows)
+            entries: list[tuple[str, int | None]] = [
+                (text, index) for index, text in enumerate(rows[:n_packages])
+            ]
+            entries.append(("-" * inner, None))
+            entries.append((rows[n_packages], n_packages))
+        else:
+            entries = [(text, index) for index, text in enumerate(rows)]
+        width = max(len(text) for text, _ in entries) + 4
         lines = ["=" * width]
-        for index, text in enumerate(rows):
+        for text, selectable in entries:
             line = f"= {text}".ljust(width - 1) + "="
             line = escape(line)
-            if index == self._selected:
+            if selectable is not None and selectable == self._selected:
                 line = f"[reverse]{line}[/]"
             lines.append(line)
         lines.append("=" * width)

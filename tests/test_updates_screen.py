@@ -49,8 +49,25 @@ def _row_texts(app) -> list[str]:
         if not line.strip("="):
             continue  # the top/bottom '=' border rows
         assert line.startswith("= ") and line.endswith("=")
-        rows.append(line[2:-1].rstrip())
+        text = line[2:-1].rstrip()
+        if text and set(text) == {"-"}:
+            continue  # the round-21 dash separator row (display-only)
+        rows.append(text)
     return rows
+
+
+def _separator_rows(app) -> list[str]:
+    """The dash-only separator rows of the updates box (round 21)."""
+    content = _static_content(app.screen.query_one("#updates-box", Static))
+    seps = []
+    for line in content.split("\n"):
+        line = line.replace("[reverse]", "").replace("[/]", "")
+        if not line.strip("="):
+            continue
+        text = line[2:-1].rstrip()
+        if text and set(text) == {"-"}:
+            seps.append(text)
+    return seps
 
 
 @asynccontextmanager
@@ -233,6 +250,43 @@ class TestRowRendering(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(hint, HINT_TEXT)
             rows = _row_texts(app)
             self.assertEqual(rows[-1], RETURN_LABEL)
+
+    async def test_separator_row_between_packages_and_return(self):
+        # Round 21 (developer): the return row is separated from the package
+        # rows by exactly one dash separator row — the same mechanism the
+        # finish screen uses (round 19). Display-only: not selectable.
+        packages = ["app-portage/gcc", "app-editors/vim"]
+        async with _session(packages) as (app, pilot):
+            await self._open_screen(app, pilot)
+            seps = _separator_rows(app)
+            self.assertEqual(len(seps), 1)
+            # The dash run spans the box's inner content width.
+            rows = _row_texts(app)
+            self.assertEqual(len(seps[0]), max(len(row) for row in rows))
+
+    async def test_no_separator_without_package_rows(self):
+        # Degraded/empty state: only the return row exists — nothing to
+        # separate it from, so no separator is drawn.
+        async with _session([]) as (app, pilot):
+            app.push_screen(UpdatesScreen())
+            await pilot.pause()
+            self.assertEqual(_separator_rows(app), [])
+            self.assertEqual(_row_texts(app), [RETURN_LABEL])
+
+    async def test_navigation_skips_the_separator(self):
+        # The separator is display-only: from the last package row, one
+        # 'down' lands on the return row (never on the separator), and
+        # Enter there goes back — the selection model is unchanged.
+        packages = ["app-portage/gcc", "app-editors/vim"]
+        async with _session(packages) as (app, pilot):
+            await self._open_screen(app, pilot)
+            await pilot.press("down")  # onto vim
+            await pilot.pause()
+            await pilot.press("down")  # onto the return row
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            self.assertIsInstance(app.screen, MenuScreen)
 
 
 class TestToggle(unittest.IsolatedAsyncioTestCase):
