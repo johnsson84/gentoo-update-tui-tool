@@ -208,11 +208,18 @@ def run_check_updates(app: App) -> None:
             # check's update list: sum of per-package averages from
             # build_times.json, plus how many packages have no entry yet.
             # Round 18: plus the staleness note (same-session check ->
-            # "[checked HH:MM]").
+            # "[checked HH:MM]"). Round 23: exclusion-aware — packages the
+            # settings exclude field currently matches are dropped from the
+            # estimate (the line reflects what will ACTUALLY be updated) and
+            # counted in the '(+N excluded)' hint. A check-updates run never
+            # clears the exclude field (round 22), so stale exclusions from a
+            # failed update are reflected here too.
+            pending, excluded = build_times.filter_excluded(names, app.settings)
             app.eta_text = build_times.format_eta_text(
                 build_times.load_build_times(),
-                names,
+                pending,
                 note=update_state.staleness_note(checked, checked),
+                excluded=excluded,
             )
     finally:
         capture_path.unlink(missing_ok=True)

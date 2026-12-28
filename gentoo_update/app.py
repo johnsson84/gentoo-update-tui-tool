@@ -10,9 +10,9 @@ import threading
 from textual.app import App
 from textual.message import Message
 
-from gentoo_update import build_times, flatpak, news, update_state
+from gentoo_update import flatpak, news
 from gentoo_update.build_times import DEFAULT_ETA_TEXT
-from gentoo_update.menu_screen import MenuScreen
+from gentoo_update.menu_screen import MenuScreen, derive_eta_text
 from gentoo_update.settings import load_settings
 
 
@@ -41,16 +41,15 @@ class GentooUpdateApp(App):
         # updates (>=1 package), startup restores exactly the same estimate
         # a fresh check would produce, plus the staleness note. A missing,
         # corrupt or empty state silently degrades to the default text.
+        # Round 23: the startup derivation goes through the SAME
+        # menu_screen.derive_eta_text the menu refreshes use, so it is
+        # exclusion-aware too — packages already in the settings exclude
+        # field are dropped from the startup estimate (and counted in the
+        # '(+N excluded)' hint) from the very first render.
         self.eta_text: str = DEFAULT_ETA_TEXT
-        state = update_state.load_state()
-        if state is not None:
-            self.eta_text = build_times.format_eta_text(
-                build_times.load_build_times(),
-                state["packages"],
-                note=update_state.staleness_note(
-                    state["checked_at"], update_state.now_local()
-                ),
-            )
+        derived = derive_eta_text(self.settings)
+        if derived is not None:
+            self.eta_text = derived
         # Round 12: unread eselect news items (empty when eselect is missing,
         # failing, or everything is read — graceful, no crash). Checked at
         # startup; refreshed after the sync step of check-updates (news

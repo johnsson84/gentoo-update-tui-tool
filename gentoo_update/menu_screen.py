@@ -15,7 +15,7 @@ from textual.events import Resize, ScreenResume
 from textual.screen import Screen
 from textual.widgets import Static
 
-from gentoo_update import runner, update_state
+from gentoo_update import build_times, runner, update_state
 from gentoo_update.command_builder import build_preview_lines, format_preview_block
 from gentoo_update.news_screen import NewsScreen
 from gentoo_update.settings_screen import SettingsScreen
@@ -40,6 +40,36 @@ _MENU_LABELS = {
 
 # Inner width of the menu box (matches the ASCII mockup in SPEC.md).
 _BOX_WIDTH = 22
+
+
+def derive_eta_text(settings: dict) -> str | None:
+    """Round 23: the main-menu ETA line DERIVED from the live sources —
+    the persisted state file, build_times.json and the settings exclude field.
+
+    This is the single exclusion-aware ETA derivation: the startup path
+    (app.py) and every menu refresh (``MenuScreen._refresh_eta``, which
+    runs on mount and on every screen resume) go through it, so the line
+    can never disagree with the state file or the exclude field — excluding
+    a pending package (Show updates 'e' toggle, settings field edit) drops
+    it from the estimate live and un-excluding raises it again.
+
+    Returns None when no persisted state exists: the stored ``app.eta_text``
+    (the default line, or a same-session 'no updates available' line the
+    runner set) is then left alone — the app never derives one from nothing
+    (round 18 rule: 'no updates' is never remembered).
+    """
+    state = update_state.load_state()
+    if state is None:
+        return None
+    pending, excluded = build_times.filter_excluded(state["packages"], settings)
+    return build_times.format_eta_text(
+        build_times.load_build_times(),
+        pending,
+        note=update_state.staleness_note(
+            state["checked_at"], update_state.now_local()
+        ),
+        excluded=excluded,
+    )
 
 
 def _pending_updates_present() -> bool:
@@ -252,6 +282,16 @@ class MenuScreen(Screen):
         return escape(getattr(self.app, "eta_text", ""))
 
     def _refresh_eta(self) -> None:
+        # Round 23: while a persisted state exists, the line is DERIVED from
+        # the live sources on every refresh — the exclude field may have
+        # changed since the last computation (Show updates 'e' toggle, the
+        # settings exclude field), so the estimate and the '(+N excluded)'
+        # hint follow immediately on screen resume. With no state file the
+        # stored app.eta_text (default line, or a same-session 'no updates
+        # available' line) is left untouched — derive_eta_text returns None.
+        derived = derive_eta_text(self.app.settings)
+        if derived is not None:
+            self.app.eta_text = derived
         self.query_one("#eta-box", Static).update(self._render_eta())
 
     def _refresh_preview(self) -> None:

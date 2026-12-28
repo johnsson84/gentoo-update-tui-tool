@@ -22,7 +22,7 @@ qlop stdout / fixture logs only.
 import json
 from pathlib import Path
 
-from gentoo_update.command_builder import _sudo_prefix
+from gentoo_update.command_builder import _sudo_prefix, split_exclude_atoms
 
 # "Program folder" = the project root (parent directory of this package),
 # same approach as SETTINGS_PATH in settings.py. Gitignored (round 10).
@@ -184,6 +184,41 @@ def atom_to_key(atom: str) -> str:
     return text
 
 
+def filter_excluded(atoms: list[str], settings: dict) -> tuple[list[str], int]:
+    """Round 23: PURE partition of a pending-update atom list by the settings
+    exclude field.
+
+    Returns ``(pending_atoms, excluded_count)``: the atoms NOT matched by the
+    exclude field (in order) and the number of DISTINCT pending packages the
+    field currently matches.
+
+    Matching rule — the SAME one the Show updates screen's ``[e]`` marker uses
+    (round 20): both sides are normalized with ``atom_to_key`` and compared by
+    exact category/name; parsing reuses ``command_builder.split_exclude_atoms``
+    (nothing is parsed or normalized a second time). A hand-typed bare entry
+    without a category (``gcc``) is therefore a bare name: it matches only a
+    pending atom whose normalized key is exactly ``gcc``, never
+    ``app-portage/gcc``. Duplicate pending atoms that are excluded count ONCE
+    (the count is of distinct packages); an empty field matches nothing.
+
+    Chosen to live HERE (build_times) rather than command_builder because
+    build_times owns ``atom_to_key`` (the normalizer both sides go through)
+    and ``format_eta_text`` (the renderer that folds the count into the ETA
+    line) — and build_times already imports command_builder, so the dependency
+    stays one-directional.
+    """
+    excluded_keys = {atom_to_key(part) for part in split_exclude_atoms(settings)}
+    kept: list[str] = []
+    matched: set[str] = set()
+    for atom in atoms:
+        key = atom_to_key(atom)
+        if key in excluded_keys:
+            matched.add(key)
+        else:
+            kept.append(atom)
+    return kept, len(matched)
+
+
 def average(times: list[float]) -> float | None:
     """Average of the recorded times, or None when there are none."""
     if not times:
@@ -240,6 +275,7 @@ def format_eta_text(
     data: dict[str, list[float]],
     atoms: list[str],
     note: str | None = None,
+    excluded: int = 0,
 ) -> str:
     """The main-screen ETA line for a check-updates run's update list.
 
@@ -252,17 +288,33 @@ def format_eta_text(
     Round 18: ``note`` (the update_state staleness note, e.g.
     "[checked 14:32]") is appended at the end of the line — same single
     line, same style. None -> no note (the default-state line never has one).
+
+    Round 23: ``excluded`` is the number of pending packages the settings
+    exclude field currently matches (``filter_excluded``'s count — callers
+    pass the ALREADY-FILTERED ``atoms`` plus this count). When it is > 0 the
+    count is folded into the line's parenthesis: "(+1 not recorded packages,
+    +1 excluded)", or "(+1 excluded)" when there is no not-recorded part to
+    fold it into. The hint appears on ALL check-derived variants when N > 0
+    (developer-approved semantics: a genuine no-updates check has N = 0 —
+    nothing pending to exclude — so the hint naturally never appears there).
     """
     if not atoms:
         text = "Next emerge update ETA: no updates available"
+        parts = [f"+{excluded} excluded"] if excluded else []
     else:
         total, recorded, unknown = estimate_totals(data, atoms)
         if recorded == 0:
             text = "Next emerge update ETA: no recorded build times yet"
+            parts = [f"+{excluded} excluded"] if excluded else []
         else:
             text = f"Next emerge update ETA: {humanize_duration(total)}"
+            parts = []
             if unknown:
-                text += f" (+{unknown} not recorded packages)"
+                parts.append(f"+{unknown} not recorded packages")
+            if excluded:
+                parts.append(f"+{excluded} excluded")
+    if parts:
+        text += " (" + ", ".join(parts) + ")"
     if note:
         text += f" {note}"
     return text

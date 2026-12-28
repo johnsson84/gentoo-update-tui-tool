@@ -98,6 +98,8 @@ The ETA sums the average of the last five recorded build times for each package 
 
 The line also tells you when it was last computed: a check done today appends `[checked 14:32]`; a state from an earlier day appends the date too, in the same `DDMMYYYY` format the error-log filenames use (e.g. `[checked 27122026 09:05]`). A successful check-updates run with pending updates remembers them across restarts via `update_state.json` — so after restarting the app the ETA line still reflects the last successful check, with that staleness note. A check that finds nothing, or a successful update system run, clears it (the app never remembers "no updates" across restarts).
 
+The ETA only counts packages that will ACTUALLY be updated: packages currently listed in the Exclude packages setting (or toggled out with 'e' on the Show updates screen) are subtracted from the estimate live — the line drops when you exclude a pending package and rises again when you un-exclude it, and it reflects exclusions already in place at startup. When any pending packages are excluded, the count is folded into the line's parenthesis, e.g. `Next emerge update ETA: 2 min (+1 not recorded packages, +1 excluded) [checked 14:32]`, or just `(+1 excluded)` when there is no not-recorded part. An exclude entry matches by exact category/name (the same rule the Show updates screen's `[e]` markers use): a hand-typed bare `gcc` only matches a package whose name is exactly `gcc`, never `app-portage/gcc`.
+
 ## Files the app keeps
 
 | File | What it is |
