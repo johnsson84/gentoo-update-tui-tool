@@ -370,6 +370,7 @@ Options:
 
 - `updates_screen.py` `_render_box()` builds an (text, selectable-index) entry list: package rows, one `"-" * inner` separator row (selectable=None), then the return row. The selection model (`_row_texts()` / `_selected`) is unchanged — navigation, Enter-no-op-on-packages, and 'e'-on-return-row no-op all behave exactly as in round 20; only the rendering gained a row.
 - Tests: `tests/test_updates_screen.py` — the `_row_texts` helper now filters dash-only rows out (they are display chrome, like the '=' borders); new `_separator_rows` helper; three new tests (exactly one separator spanning the inner width, no separator without package rows, navigation skips the separator). Tests: 262 (was 259).
+- **Hermeticity fix (same day, developer-reported):** `test_toggle_exclude_pure_logic` called `toggle_exclude()` — which saves via the module-level `SETTINGS_PATH` — WITHOUT patching that path, so every suite run overwrote the developer's real `settings.json` (its final asserted state, `dev-lang/python`, landed in the live exclude field). The test now patches `SETTINGS_PATH` to a temp dir like every other test. Verified: `settings.json`/`update_state.json`/`build_times.json` are byte-identical (md5) across full suite runs. Lesson recorded in AGENTS.md: any test touching a function that saves state must patch the corresponding *_PATH constant.
 
 ## Deferred features (do NOT implement unless the developer asks)
 

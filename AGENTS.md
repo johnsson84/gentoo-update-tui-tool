@@ -8,6 +8,7 @@
 - If an agent believes a real command is absolutely unavoidable, it must STOP and ask the developer first. No self-justification, no exceptions.
 - These rules apply to EVERY agent session working on this project — manager and workers alike.
 - If the developer tells more rules, add them here.
+- **Test hermeticity rule (2026-12-28, after a leak overwrote the developer's real settings.json):** ANY test that calls a function which saves state (`save_settings`, `toggle_exclude`, `update_state.save_state/clear_state`, build-times writers, …) MUST patch the corresponding `*_PATH` constant (`SETTINGS_PATH`, `UPDATE_STATE_PATH`, `BUILD_TIMES_PATH`) to a temp path — including synchronous "pure logic" tests, not just the async app-session ones. A leaking test silently rewrites the developer's live settings/state files on every suite run. When adding a state-writing function, add its path to the patch list in every test that touches it.
 
 ## Manager workflow (how the manager session coordinates worker sessions)
 - One worker session per round of implementation; the manager briefs it with a self-contained prompt and ends the brief with "If anything is ambiguous, STOP and ask — do not loop or improvise".

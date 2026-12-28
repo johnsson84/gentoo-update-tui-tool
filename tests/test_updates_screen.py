@@ -298,15 +298,21 @@ class TestToggle(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(app.screen, UpdatesScreen)
 
     def test_toggle_exclude_pure_logic(self):
-        settings = {"exclude_packages": ""}
-        toggle_exclude(settings, "app-portage/gcc-9.9")  # normalized to bare
-        self.assertEqual(settings["exclude_packages"], "app-portage/gcc")
-        toggle_exclude(settings, "dev-lang/python-3.12")
-        self.assertEqual(settings["exclude_packages"], "app-portage/gcc, dev-lang/python")
-        # Removing works even when the field was hand-typed with spaces.
-        settings["exclude_packages"] = " app-portage/gcc , dev-lang/python "
-        toggle_exclude(settings, "app-portage/gcc")
-        self.assertEqual(settings["exclude_packages"], "dev-lang/python")
+        # HERMETIC FIX (round 21 leak): toggle_exclude() saves via the
+        # module-level SETTINGS_PATH. Without patching it, this test wrote
+        # its final state ('dev-lang/python') into the developer's REAL
+        # settings.json on every suite run. Patched here like everywhere else.
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(settings_module, "SETTINGS_PATH", Path(tmp) / "settings.json"):
+                settings = {"exclude_packages": ""}
+                toggle_exclude(settings, "app-portage/gcc-9.9")  # normalized to bare
+                self.assertEqual(settings["exclude_packages"], "app-portage/gcc")
+                toggle_exclude(settings, "dev-lang/python-3.12")
+                self.assertEqual(settings["exclude_packages"], "app-portage/gcc, dev-lang/python")
+                # Removing works even when the field was hand-typed with spaces.
+                settings["exclude_packages"] = " app-portage/gcc , dev-lang/python "
+                toggle_exclude(settings, "app-portage/gcc")
+                self.assertEqual(settings["exclude_packages"], "dev-lang/python")
 
     async def test_e_add_remove_round_trip_through_settings(self):
         async with _session(["app-portage/gcc"]) as (app, pilot):
