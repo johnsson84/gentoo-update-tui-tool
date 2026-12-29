@@ -243,9 +243,8 @@ def wrap_logical_line(text: str, width: int) -> list[str]:
     if not words:
         return [text]
     # Hanging indent: the column right after the line's OWN label colon (the
-    # first ': ' in the line — 'Check updates : …' uses ' : ' before the
-    # colon, and its continuation still aligns under the text after the
-    # colon). Only meaningful while it leaves >= 1 content column.
+    # first ': ' in the line). Only meaningful while it leaves >= 1 content
+    # column.
     colon = text.find(": ")
     indent = colon + 2 if colon != -1 and colon + 2 < width else 0
     # Content capacity of the line being built: the FIRST line starts at
@@ -356,6 +355,6 @@ def build_preview_lines(
     if update_display.startswith("time "):
         update_display = update_display.removeprefix("time ")
     return [
-        f"Check updates : {format_command(sync)} && {format_command(pretend, short=True)}",
+        f"Check updates: {format_command(sync)} && {format_command(pretend, short=True)}",
         f"Update system: {update_display}",
     ]

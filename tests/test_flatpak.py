@@ -402,7 +402,7 @@ class FlatpakMenuTest(unittest.IsolatedAsyncioTestCase):
         async with session.menu_session as (app, pilot):
             preview = _static_content(app.screen.query_one("#preview-box", Static))
             self.assertIn("Current settings", preview)
-            self.assertIn("Check updates :", preview)
+            self.assertIn("Check updates:", preview)
             self.assertIn("Update system:", preview)
 
 

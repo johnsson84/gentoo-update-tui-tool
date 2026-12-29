@@ -17,7 +17,7 @@ The idea is simple: updating Gentoo means running `emerge`, and `emerge` is perf
 Next emerge update ETA: 1 hour 45 min (+3 not recorded packages)
 Current settings
 ---------------
-Check updates : sudo eix-sync && emerge -avuDN --pretend @world
+Check updates: sudo eix-sync && emerge -avuDN --pretend @world
 Update system: sudo emerge -avuDN @world
 ```
 

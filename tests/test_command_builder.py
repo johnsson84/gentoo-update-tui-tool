@@ -326,14 +326,14 @@ class TestPreviewLines(unittest.TestCase):
         settings = settings_with()
         lines = build_preview_lines(settings, is_root=True, eix_available=True)
         self.assertEqual(len(lines), 2)
-        self.assertTrue(lines[0].startswith("Check updates : "))
+        self.assertTrue(lines[0].startswith("Check updates: "))
         self.assertTrue(lines[1].startswith("Update system: "))
         # Root + eix detected: no sudo anywhere; full truth for check-updates
         # is the sync command AND the pretend emerge command. Round 7: the
         # emerge flags display in clustered SHORT form.
         self.assertEqual(
             lines[0],
-            "Check updates : eix-sync && emerge -avuDN --pretend @world",
+            "Check updates: eix-sync && emerge -avuDN --pretend @world",
         )
         # Round 9: the displayed update line has NO 'time' wrapper ...
         self.assertEqual(

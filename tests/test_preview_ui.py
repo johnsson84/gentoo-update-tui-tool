@@ -96,7 +96,7 @@ class PreviewUiTest(unittest.IsolatedAsyncioTestCase):
     async def test_main_screen_shows_both_preview_lines(self):
         seen = await self._run_settings_session([])
         preview = seen[0]
-        self.assertIn("Check updates :", preview)
+        self.assertIn("Check updates:", preview)
         self.assertIn("Update system:", preview)
 
     async def test_settings_screen_preview_updates_on_toggle(self):
@@ -104,7 +104,7 @@ class PreviewUiTest(unittest.IsolatedAsyncioTestCase):
         # on the settings screen must drop the short -a flag immediately.
         seen = await self._run_settings_session(["3", "space"])
         settings_preview = seen[-1]
-        self.assertIn("Check updates :", settings_preview)
+        self.assertIn("Check updates:", settings_preview)
         self.assertNotIn("-avuDN", settings_preview)
         self.assertIn("-vuDN", settings_preview)
 
@@ -113,7 +113,7 @@ class PreviewUiTest(unittest.IsolatedAsyncioTestCase):
         # the main menu's preview must reflect the change (ScreenResume).
         seen = await self._run_settings_session(["3", "space", "escape"])
         menu_preview = seen[-1]
-        self.assertIn("Check updates :", menu_preview)
+        self.assertIn("Check updates:", menu_preview)
         self.assertNotIn("-avuDN", menu_preview)
         self.assertIn("-vuDN", menu_preview)
 
@@ -170,7 +170,7 @@ def _preview_line_columns(app) -> list[float]:
     return [
         column
         for column, content in _svg_text_items(app)
-        if "Check updates :" in content or "Update system:" in content
+        if "Check updates:" in content or "Update system:" in content
     ]
 
 
@@ -189,7 +189,7 @@ class CenteringTest(unittest.IsolatedAsyncioTestCase):
             preview_items = [
                 (column, content)
                 for column, content in items
-                if "Check updates :" in content or "Update system:" in content
+                if "Check updates:" in content or "Update system:" in content
             ]
             # Exactly two rendered lines — neither wrapped...
             self.assertEqual(len(preview_items), 2, msg=items)

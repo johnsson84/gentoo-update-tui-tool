@@ -201,7 +201,7 @@ class EtaAlignmentTest(unittest.IsolatedAsyncioTestCase):
             preview_cols = {
                 column
                 for column, content in items
-                if "Check updates :" in content or "Update system:" in content
+                if "Check updates:" in content or "Update system:" in content
             }
             # The ETA line renders exactly once, at the SAME on-screen column
             # as the preview block's lines (the developer's acceptance
@@ -232,11 +232,11 @@ class PreviewHeaderTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("-" * len("Current settings"), settings_preview)
             # The header comes before the command lines on both screens.
             self.assertLess(
-                menu_preview.index("Current settings"), menu_preview.index("Check updates :")
+                menu_preview.index("Current settings"), menu_preview.index("Check updates:")
             )
             self.assertLess(
                 settings_preview.index("Current settings"),
-                settings_preview.index("Check updates :"),
+                settings_preview.index("Check updates:"),
             )
 
 
