@@ -30,6 +30,21 @@ TZ = datetime.timezone(datetime.timedelta(hours=1))
 TODAY = datetime.datetime(2026, 12, 28, 14, 32, tzinfo=TZ)
 YESTERDAY = datetime.datetime(2026, 12, 27, 9, 5, tzinfo=TZ)
 
+
+def _today_iso(hour: int, minute: int) -> str:
+    """ISO timestamp for TODAY's actual date at the given local time.
+
+    Round 24 hermeticity fix: two startup-ETA tests used to hard-code
+    ``2026-12-28`` as 'today' — they passed only on 2026-12-28 and started
+    failing on 2026-12-29 (the app's staleness note compares checked_at
+    against the REAL wall clock). Building the timestamp from the actual
+    current date makes them time-independent — same spirit as the *_PATH
+    hermeticity rule in AGENTS.md.
+    """
+    return datetime.datetime.now().astimezone().replace(
+        hour=hour, minute=minute, second=0, microsecond=0
+    ).isoformat(timespec="seconds")
+
 PRETEND_OUTPUT = (
     "[ebuild  U     ] app-misc/foo-1.0::gentoo  USE=\"\" 100 KiB\n"
     "[ebuild  U     ] dev-lang/bar-2.0::gentoo  USE=\"\" 200 KiB\n"
@@ -346,7 +361,7 @@ class TestStartupEtaFromState(unittest.IsolatedAsyncioTestCase):
         # foo has recorded times (avg 150 s -> "2 min"); bar does not.
         eta = await self._startup_eta(
             '{"packages": ["app-misc/foo-1.0::gentoo", "dev-lang/bar-2.0::gentoo"],'
-            ' "checked_at": "2026-12-28T14:32:00+01:00"}',
+            f' "checked_at": "{_today_iso(14, 32)}"}}',
             {"app-misc/foo": [100.0, 200.0]},
         )
         self.assertEqual(
@@ -366,7 +381,8 @@ class TestStartupEtaFromState(unittest.IsolatedAsyncioTestCase):
 
     async def test_state_without_recorded_times(self):
         eta = await self._startup_eta(
-            '{"packages": ["app-misc/foo-1.0"], "checked_at": "2026-12-28T14:32:00+01:00"}',
+            '{"packages": ["app-misc/foo-1.0"],'
+            f' "checked_at": "{_today_iso(14, 32)}"}}',
             {},
         )
         self.assertEqual(

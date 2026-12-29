@@ -16,7 +16,11 @@ from textual.screen import Screen
 from textual.widgets import Static
 
 from gentoo_update import build_times, runner, update_state
-from gentoo_update.command_builder import build_preview_lines, format_preview_block
+from gentoo_update.command_builder import (
+    build_preview_lines,
+    format_preview_block,
+    wrap_logical_line,
+)
 from gentoo_update.news_screen import NewsScreen
 from gentoo_update.settings_screen import SettingsScreen
 from gentoo_update.updates_screen import UpdatesScreen
@@ -215,7 +219,21 @@ class MenuScreen(Screen):
         # Round 17: live swap on window resize, BOTH directions — narrow ->
         # text line, wide -> art. (Also refreshed on screen resume, in case
         # the terminal was resized while another screen was open.)
+        # Round 24: the preview block and the ETA line wrap at the effective
+        # width (min(console width, TITLE_ART_WIDTH)) — re-render them too
+        # so the wrapping follows the window live.
         self._refresh_title()
+        self._refresh_preview()
+        self._refresh_eta()
+
+    def _wrap_width(self) -> int:
+        """Round 24: the effective wrap width for the preview block and the
+        ETA line — min(console width, TITLE_ART_WIDTH). Developer's rule:
+        when the ASCII art is visible, the art's edges ARE the design edges;
+        when the window is too small for the art, the window width is the
+        edge. TITLE_ART_WIDTH is derived from TITLE_ART itself — no magic
+        number."""
+        return min(self.app.size.width, TITLE_ART_WIDTH)
 
     def on_screen_resume(self, event: ScreenResume) -> None:
         # Round 6: settings may have changed while the settings screen was
@@ -265,7 +283,10 @@ class MenuScreen(Screen):
         )
         # Round 10: 'Current settings' header + dashed separator inside the
         # preview block (both screens — format_preview_block).
-        lines = format_preview_block(lines)
+        # Round 24: content lines wrap at the effective width (word-boundary
+        # breaks + hanging indent) instead of hard-wrapping at the console
+        # edge mid-token.
+        lines = format_preview_block(lines, self._wrap_width())
         return "\n".join(escape(line) for line in lines)
 
     def _render_eta(self) -> str:
@@ -278,8 +299,14 @@ class MenuScreen(Screen):
         update-system run. Left-edge sharing comes from the layout: this
         Static sits in the SAME Center as #preview-box (see compose), so both
         shrink-to-fit widgets start at the group's left edge.
+
+        Round 24: the line obeys the same wrap rules as the preview lines —
+        effective width min(console width, TITLE_ART_WIDTH), word-boundary
+        breaks, hanging indent aligned under the text after the line's own
+        label colon (developer: 'even the ETA line if it ever gets to long').
         """
-        return escape(getattr(self.app, "eta_text", ""))
+        text = getattr(self.app, "eta_text", "")
+        return "\n".join(escape(line) for line in wrap_logical_line(text, self._wrap_width()))
 
     def _refresh_eta(self) -> None:
         # Round 23: while a persisted state exists, the line is DERIVED from

@@ -215,14 +215,98 @@ def format_command(command: list[str] | str, *, short: bool = False) -> str:
 PREVIEW_HEADER = "Current settings"
 
 
-def format_preview_block(lines: list[str]) -> list[str]:
+def wrap_logical_line(text: str, width: int) -> list[str]:
+    """Round 24: wrap ONE logical display line into lines of <= width columns.
+
+    Developer-approved rules (option B — word-boundary wrapping):
+
+    - Wrapped lines break at the nearest space BEFORE the wrap width, so
+      package names/atoms are never split mid-token.
+    - A single token is hard-split ONLY when it cannot fit on a line by
+      itself (longer than the width). Chunks are ``width`` columns; the
+      algorithm always makes forward progress — no infinite loops, no empty
+      lines (width is clamped to >= 1).
+    - Hanging indent: when the line has a 'label: ' shape (a colon followed
+      by a space), continuation lines are indented to align with the text
+      AFTER that colon — e.g. 'Next emerge update ETA: 15 min …' wraps so
+      the tail sits under '15 min' (the column right after ': '). Lines
+      without a colon wrap with word-boundary rules and NO hanging indent.
+      The indent applies only while it leaves room for content
+      (colon + 2 < width); on very narrow widths the line wraps plainly.
+
+    Pure function: text in, display lines out. No state, no side effects.
+    """
+    width = max(1, width)
+    if len(text) <= width:
+        return [text]
+    words = text.split()
+    if not words:
+        return [text]
+    # Hanging indent: the column right after the line's OWN label colon (the
+    # first ': ' in the line — 'Check updates : …' uses ' : ' before the
+    # colon, and its continuation still aligns under the text after the
+    # colon). Only meaningful while it leaves >= 1 content column.
+    colon = text.find(": ")
+    indent = colon + 2 if colon != -1 and colon + 2 < width else 0
+    # Content capacity of the line being built: the FIRST line starts at
+    # column 0 and may hold `width` columns; continuation lines start at
+    # column `indent` and may hold width - indent.
+    cont_capacity = width - indent
+    lines: list[str] = []
+    current: list[str] = []
+    current_len = 0  # content columns used on the current line (no indent)
+    capacity = width
+    for word in words:
+        word_len = len(word)
+        if current and current_len + 1 + word_len <= capacity:
+            current.append(word)
+            current_len += 1 + word_len
+            continue
+        # The word does not fit on the current line: flush it and start a
+        # fresh line with this word.
+        if current:
+            lines.append(_join_line(current, indent if lines else 0))
+            current = []
+            current_len = 0
+            capacity = cont_capacity if indent else width
+        # Fresh line: place the word, hard-splitting an over-long token into
+        # capacity-sized chunks (each full chunk becomes its own line; the
+        # remainder continues the line being built).
+        while word_len > capacity:
+            lines.append(_join_line([word[:capacity]], indent if lines else 0))
+            word = word[capacity:]
+            word_len = len(word)
+            capacity = cont_capacity if indent else width
+        if word_len:
+            current = [word]
+            current_len = word_len
+    if current:
+        lines.append(_join_line(current, indent if lines else 0))
+    return lines
+
+
+def _join_line(words: list[str], indent: int) -> str:
+    """Join words with single spaces, prefixing the hanging indent."""
+    return (" " * indent if indent else "") + " ".join(words)
+
+
+def format_preview_block(lines: list[str], width: int | None = None) -> list[str]:
     """Round 10: wrap the preview lines with the 'Current settings' header.
 
     The developer's mockup shows a ``Current settings`` header row plus a
     dashed separator inside the preview block. Both screens render the header
     identically (round-8 rule: both previews look the same). Markup-escaping
     of the command lines themselves stays with the callers.
+
+    Round 24: when ``width`` is given (the effective wrap width —
+    min(console width, TITLE_ART_WIDTH), computed by the screens), each
+    content line is wrapped via :func:`wrap_logical_line` so the block breaks
+    at word boundaries with a hanging indent instead of hard-wrapping at the
+    console edge. The header/separator stay single-line (fixed short
+    strings). width=None keeps the old unwrapped behaviour.
     """
+    if width is not None:
+        lines = [part for line in lines for part in wrap_logical_line(line, width)]
     return [PREVIEW_HEADER, "-" * len(PREVIEW_HEADER), *lines]
 
 

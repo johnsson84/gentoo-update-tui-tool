@@ -16,6 +16,7 @@ from rich.markup import escape
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Center, Horizontal, Vertical
+from textual.events import Resize
 from textual.screen import Screen
 from textual.widgets import Input, Static
 
@@ -221,6 +222,23 @@ class SettingsScreen(Screen):
     def on_mount(self) -> None:
         self._refresh_preview()
 
+    def _wrap_width(self) -> int:
+        """Round 24: the effective wrap width — min(console width,
+        TITLE_ART_WIDTH), the SAME rule the main menu uses (both previews
+        must look the same, round-8 rule). TITLE_ART_WIDTH is derived from
+        TITLE_ART in menu_screen; the import is function-level because
+        menu_screen imports this module at module level (circular import).
+        """
+        from gentoo_update.menu_screen import TITLE_ART_WIDTH
+
+        return min(self.app.size.width, TITLE_ART_WIDTH)
+
+    def on_resize(self, event: Resize) -> None:
+        # Round 24: the preview block wraps at the effective width —
+        # re-render on resize so the wrapping follows the window live
+        # (same mechanism as MenuScreen.on_resize).
+        self._refresh_preview()
+
     def _render_preview(self) -> str:
         """What each action will actually run, from the real command builder.
 
@@ -229,13 +247,15 @@ class SettingsScreen(Screen):
         facts (root, eix detection). Updates live on every settings change.
         Round 10: wrapped with the 'Current settings' header + dashed
         separator — identical to the main-menu preview block.
+        Round 24: content lines wrap at the effective width (word-boundary
+        breaks + hanging indent) — identical to the main-menu preview block.
         """
         lines = build_preview_lines(
             self._settings,
             is_root=runner.is_root(),
             eix_available=runner.eix_sync_available(),
         )
-        lines = format_preview_block(lines)
+        lines = format_preview_block(lines, self._wrap_width())
         return "\n".join(escape(line) for line in lines)
 
     def _refresh_preview(self) -> None:

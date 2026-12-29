@@ -377,7 +377,24 @@ class SettingsSectionsTest(unittest.IsolatedAsyncioTestCase):
             typed_x = next(
                 x for x, _cw, c in by_y[typed_y] if "xxxx" in c
             )
-            self.assertAlmostEqual(typed_x, marker_col, delta=0.5)
+            # Round 24: the marker column must be re-derived from the SAME
+            # (post-type) snapshot. Wrapping the preview can add a rendered
+            # line once the exclude list grows (the settings screen sits at
+            # exactly viewport height before that), which raises the virtual
+            # height by one -> a vertical scrollbar appears -> the centred
+            # column shifts one character. The round-14 invariant (field
+            # content column == checkbox marker column) is checked WITHIN one
+            # layout state, which is what it always meant on-screen.
+            checkbox_y_post = next(
+                y for y in by_y
+                if any("[x] Ask" in c for _x, _cw, c in by_y[y])
+            )
+            left_item_post = next(
+                (x, cw, c) for x, cw, c in by_y[checkbox_y_post]
+                if c.startswith("=")
+            )
+            marker_col_post = left_item_post[0] + 2 * left_item_post[1]
+            self.assertAlmostEqual(typed_x, marker_col_post, delta=0.5)
 
     async def test_section_order_emerge_flatpak_other_last(self):
         # Round 14 (developer): '- Flatpak -' comes directly after the
