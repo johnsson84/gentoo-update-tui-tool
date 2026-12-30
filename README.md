@@ -120,6 +120,10 @@ All of them live in the program folder and are safe to delete — the app recrea
 
 ## Version
 
+**v1.3** — 2026-12-30
+
+New in v1.3: a `Show updates` menu entry listing the pending updates from your last check (`category/name`, no versions) — press **'e'** on a row to add or remove it from the exclude list, with an `[e]` marker on already-excluded packages. Pending updates now survive an app restart, and the ETA line reflects exclusions live (`+N excluded`). The exclude field clears itself after a successful update, so a forgotten exclusion can never silently skip a package forever. Long lines (preview, ETA, summaries) now wrap tidily: breaks happen at word boundaries so package names are never split, and wrapped continuation lines align under the text after each line's label.
+
 **v1.2** — 2026-12-28
 
 New in v1.2: flatpak support — an `Update flatpak` menu entry (user scope only, never sudo, always visible when flatpak is installed), a background update-count check at startup, and an Auto-confirm (`-y`) setting. The ETA line was renamed to "Next emerge update ETA" to make clear it covers Portage only. The main menu also gets a big ASCII-art title, which gracefully becomes a plain text line on narrow windows.

@@ -422,7 +422,8 @@ Options:
 ## Deferred features (do NOT implement unless the developer asks)
 
 - ~~Wiring `--exclude` into command assembly~~ — ACTIVATED in round 6 (see above).
-- ~~Update-time tracking~~ — ACTIVATED in round 10 (see above). Still deferred WITHIN it: per-package timing display UI beyond the ETA line, and any database-style history beyond the last-5 arrays.
+- ~~Update-time tracking~~ — ACTIVATED in round 10 (see above). CLOSED by developer 2026-12-30: per-package timing display UI beyond the ETA line is NOT needed (the ETA + the last-5 arrays per package do the job); database-style history likewise not planned.
+- ~~Exclude-everything edge case~~ — DECIDED by developer 2026-12-30: keep as-is; when every pending package is excluded the ETA shows `no updates available (+N excluded)` (general rule: N>0 ⇒ show the count).
 
 ## Settings persistence
 
